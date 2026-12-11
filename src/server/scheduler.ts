@@ -63,6 +63,8 @@ export async function runScheduledIngest(): Promise<{
       urls: result.urls,
       errors: result.errors,
       dedupedSkipped: result.skipped,
+      capped: result.capped,
+      capPerSource: result.capPerSource,
       sourceResults: result.sourceResults,
     });
     const pruned = pruneExternalCorpus(FEED_CLEANUP_MAX_AGE_DAYS);

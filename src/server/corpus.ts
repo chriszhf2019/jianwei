@@ -391,6 +391,10 @@ export function appendFeedItems(
     urls?: string[];
     errors?: string[];
     dedupedSkipped?: number;
+    /** 因单源配额被丢弃、未进语料的条数 */
+    capped?: number;
+    /** 本轮生效的每源每轮配额（0 = 不限） */
+    capPerSource?: number;
     sourceResults?: Array<{
       url: string;
       ok: boolean;
@@ -485,6 +489,9 @@ export function appendFeedItems(
     urls: meta.urls || [],
     ...result,
     dedupedByTitle: meta.dedupedSkipped ?? 0,
+    // 配额丢弃量必须可见：否则「为什么这个源只进了 10 条」只能靠猜
+    capped: meta.capped ?? 0,
+    capPerSource: meta.capPerSource ?? 0,
     mergedSources,
     maxAgeDays,
     errors: meta.errors || [],

@@ -116,8 +116,18 @@ export function CorpusHealthPanel(props: {
         <div className="text-base font-serif font-black text-stone-900 font-mono">
           +{status?.feeds?.lastIngest?.added || 0} <span className="text-xs font-normal text-stone-500">篇新增</span>
         </div>
-        <div className="text-[10px] text-stone-500 font-mono">
+        <div className="text-xs text-stone-500 font-mono">
           跳过 {status?.feeds?.lastIngest?.skipped || 0} 篇重复或陈旧条目
+          {Number(status?.feeds?.lastIngest?.capped || 0) > 0 && (
+            <span className="text-amber-700">
+              {' '}· 配额丢弃 {status?.feeds?.lastIngest?.capped} 篇
+            </span>
+          )}
+          {Number(status?.feeds?.lastIngest?.capPerSource || 0) > 0 && (
+            <span className="text-stone-400">
+              {' '}（每轮每源 ≤{status?.feeds?.lastIngest?.capPerSource}）
+            </span>
+          )}
         </div>
       </div>
     </div>

@@ -240,6 +240,8 @@ export function registerCorpusRoutes(app: Express, applyRateLimit: RateLimiter):
         urls: result.urls,
         errors: result.errors,
         dedupedSkipped: result.skipped,
+        capped: result.capped,
+        capPerSource: result.capPerSource,
         sourceResults: result.sourceResults,
       });
       const zhAnnotation = await annotateEnglishNews();
