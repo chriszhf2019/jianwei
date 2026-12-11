@@ -23,7 +23,7 @@ export interface SourceCatalogItem {
   acceptedDomains?: string[];
 }
 
-export const SOURCE_CATALOG_VERSION = 2;
+export const SOURCE_CATALOG_VERSION = 3;
 
 /**
  * 权威不等于“永不犯错”。这里只记录来源类型和编辑判断：
@@ -70,7 +70,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     domain: 'AI',
     authority: 'institution',
     authorityLabel: '大学机构',
-    defaultEnabled: false,
+    defaultEnabled: true,
     description: 'MIT 官方 AI 研究、实验室成果和学术活动。',
     relationTags: [],
   },
@@ -258,7 +258,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     domain: '财经',
     authority: 'official',
     authorityLabel: '政府一手',
-    defaultEnabled: false,
+    defaultEnabled: true,
     description: '美国白宫行政令、公告与总统行动原文，属于政府一手披露，用于政策与地缘判断。',
     relationTags: ['policy', 'regulation', 'geopolitics'],
   },
@@ -269,7 +269,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     domain: '财经',
     authority: 'official',
     authorityLabel: '政府一手',
-    defaultEnabled: false,
+    defaultEnabled: true,
     description: '美国联邦公报的最终规则与生效文件，是监管变化的原始文本。',
     relationTags: ['regulation', 'policy'],
   },
@@ -280,7 +280,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     domain: '财经',
     authority: 'official',
     authorityLabel: '政府一手',
-    defaultEnabled: false,
+    defaultEnabled: true,
     description: '英国政府各部门新闻与公告聚合（Atom），覆盖政策、监管与产业支持。',
     relationTags: ['policy', 'regulation'],
   },
@@ -291,7 +291,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     domain: '财经',
     authority: 'official',
     authorityLabel: '政府一手',
-    defaultEnabled: false,
+    defaultEnabled: true,
     description: '欧盟委员会新闻稿，覆盖竞争、数字监管、贸易与产业政策。',
     relationTags: ['policy', 'regulation', 'geopolitics'],
   },
@@ -302,7 +302,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     domain: '财经',
     authority: 'official',
     authorityLabel: '央行一手',
-    defaultEnabled: false,
+    defaultEnabled: true,
     description: '欧洲央行新闻稿、讲话与新闻发布会，货币政策的一手信号。',
     relationTags: ['policy'],
   },

@@ -13,16 +13,36 @@ const FEED_MAX_REDIRECTS = 3;
 const FEED_CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.FEED_FETCH_CONCURRENCY || 4)));
 const FEED_MAX_ATTEMPTS = Math.max(1, Math.min(3, Number(process.env.FEED_FETCH_ATTEMPTS || 2)));
 /**
- * 单个信源每轮允许进入语料的条数上限。
- * IT之家一类高频源一次就能带回上百条，实测把 6590 篇语料压成 81% 单源，
- * 首页排序、来源完整度、地区与板块统计因此全部偏向同一家媒体。
+ * 单源进语料配额，返回「每轮多少条」。
+ *
+ * 语义单位必须是每天，不是每轮：每轮上限会随 FEED_INGEST_INTERVAL_MS 漂移——
+ * 同样写死 20，6 小时一轮是 80 篇/天，改成 30 分钟一轮就变成 960 篇/天，
+ * 信源配比会被一个毫不相关的调度参数改掉（上一版就犯了这个错）。
+ *
+ * 生产库近 14 天实测：IT之家 177.7 篇/天，其余 12 个源合计约 43 篇/天，
+ * 语料 81% 出自单一媒体。默认每天 40 篇/源，把高频源压到与其它源同一量级。
+ * JIANWEI_FEED_INTAKE_CAP 显式给出时按每轮生效（测试与临时放宽用），0 = 不限。
  * 抓取仍保留完整批次（信源体检需要看真实产出），只有进语料的部分受限。
- * 设为 0 表示不限。
  */
-const FEED_INTAKE_CAP_PER_SOURCE = (() => {
-  const raw = Number(process.env.JIANWEI_FEED_INTAKE_CAP ?? 20);
-  return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 20;
-})();
+export function resolveIntakeCap(
+  env: Record<string, string | undefined> = process.env
+): number {
+  if (env.JIANWEI_FEED_INTAKE_CAP !== undefined) {
+    const explicit = Number(env.JIANWEI_FEED_INTAKE_CAP);
+    if (Number.isFinite(explicit) && explicit >= 0) return Math.floor(explicit);
+  }
+  const perDayRaw = Number(env.FEED_INTAKE_CAP_PER_DAY ?? 40);
+  const perDay = Number.isFinite(perDayRaw) && perDayRaw >= 0 ? Math.floor(perDayRaw) : 40;
+  if (perDay === 0) return 0;
+  const intervalRaw = Number(env.FEED_INGEST_INTERVAL_MS || 6 * 60 * 60 * 1000);
+  const intervalMs =
+    Number.isFinite(intervalRaw) && intervalRaw > 0 ? intervalRaw : 6 * 60 * 60 * 1000;
+  const cyclesPerDay = Math.max(1, Math.ceil((24 * 60 * 60 * 1000) / intervalMs));
+  // 每轮至少留 5 条，免得调度太密时配额被摊成 1，反而让每轮只剩同一批老新闻。
+  return Math.max(5, Math.ceil(perDay / cyclesPerDay));
+}
+
+const FEED_INTAKE_CAP_PER_SOURCE = resolveIntakeCap();
 
 /**
  * 单源配额裁剪（纯函数）：cap<=0 表示不限，否则按发布时间保留最新的 cap 条。

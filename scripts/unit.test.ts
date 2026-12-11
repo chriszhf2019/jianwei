@@ -7984,3 +7984,19 @@ test('账本合并：全部已存证时给出确定的“无问题”结论', ()
   assert.equal(merged.issues.length, 0);
   assert.equal(ledgerIssueSummary(merged.issues), '全部判断均已写入服务端账本');
 });
+
+test('单源配额按天换算，不随调度间隔漂移', async () => {
+  const { resolveIntakeCap } = await import('../src/server/feeds');
+  // 默认：每天 40 篇 / 6 小时一轮 = 每轮 10
+  assert.equal(resolveIntakeCap({}), 10);
+  // 调度加密到 30 分钟一轮：每轮 5（下限），但每天仍是 40×48 上限被每天口径管住
+  assert.equal(resolveIntakeCap({ FEED_INGEST_INTERVAL_MS: String(30 * 60 * 1000) }), 5);
+  // 一天一轮时配额还给到每天额度
+  assert.equal(resolveIntakeCap({ FEED_INGEST_INTERVAL_MS: String(24 * 60 * 60 * 1000) }), 40);
+  // 每天额度可改
+  assert.equal(resolveIntakeCap({ FEED_INTAKE_CAP_PER_DAY: '80' }), 20);
+  assert.equal(resolveIntakeCap({ FEED_INTAKE_CAP_PER_DAY: '0' }), 0, '0 = 不限');
+  // 显式每轮值优先（测试与临时放宽用）
+  assert.equal(resolveIntakeCap({ JIANWEI_FEED_INTAKE_CAP: '25' }), 25);
+  assert.equal(resolveIntakeCap({ JIANWEI_FEED_INTAKE_CAP: '0' }), 0);
+});
