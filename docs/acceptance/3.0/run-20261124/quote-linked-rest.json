@@ -1,0 +1,42 @@
+{
+  "ok": true,
+  "startedAt": "2026-11-24T05:41:40.429Z",
+  "durationMs": 2431,
+  "event": null,
+  "limit": 100,
+  "statuses": [
+    "linked"
+  ],
+  "concurrency": 4,
+  "requested": 13,
+  "urls": 3,
+  "quote_verified": 10,
+  "quote_not_found": 2,
+  "quote_too_short": 1,
+  "blocked": 0,
+  "updated": 13,
+  "matchRate": 0.8333,
+  "failures": [
+    {
+      "id": "evd_1aixr2q",
+      "status": "quote_too_short",
+      "note": "引句过短，未做逐字判定。"
+    },
+    {
+      "id": "evd_whjrev",
+      "status": "quote_not_found",
+      "note": "来源页面正文已读取，但没有找到这条引句的逐字原文。"
+    },
+    {
+      "id": "evd_wrjd3u",
+      "status": "quote_not_found",
+      "note": "来源页面正文已读取，但没有找到这条引句的逐字原文。"
+    }
+  ],
+  "verifiedStatuses": [
+    "quote_verified",
+    "quote_not_found",
+    "quote_too_short",
+    "blocked"
+  ]
+}

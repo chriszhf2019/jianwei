@@ -1,0 +1,6 @@
+# 接口时延抽样 · 2026-11-24T12:18:03+08:00 · 30 次串行 · 公网访问
+n=30 min=0.156s p50=0.168s p95=0.188s max=0.191s
+
+# 时间戳一致性抽查：API event.lastChangedAt vs DB last_changed_at
+api lastChangedAt 2026-11-23T04:24:35.000Z | timeline 3 | claims 1
+db last_changed_at|2026-11-23T04:24:35.000Z

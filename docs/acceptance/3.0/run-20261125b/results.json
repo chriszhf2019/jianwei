@@ -1,0 +1,212 @@
+{
+  "user": "acc-ux-mwwamaom",
+  "uid": "user-72ad96afcab24b1eeff801d5",
+  "shadowEvent": "evt_v7hnlr",
+  "results": [
+    {
+      "name": "验收账号注册",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "登录取得会话（editor）",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "登录态语料加载",
+      "ok": true,
+      "detail": "corpus=500"
+    },
+    {
+      "name": "找到带事件发生时间的近期事件",
+      "ok": true,
+      "detail": "长城魏牌二代蓝山定档 11 月 30 日上市，预"
+    },
+    {
+      "name": "找到带事件主体的近期事件",
+      "ok": true,
+      "detail": "微软"
+    },
+    {
+      "name": "找到多篇文章聚合的近期事件",
+      "ok": true,
+      "detail": "articles=2"
+    },
+    {
+      "name": "登记影子判断（editor）",
+      "ok": true,
+      "detail": "status=201 event=evt_v7hnlr"
+    },
+    {
+      "name": "影子判断可读回（含时间与信心）",
+      "ok": true,
+      "detail": "prob=70 createdAt=2026-11-25T15:43:41.567Z"
+    },
+    {
+      "name": "游客首页加载",
+      "ok": true,
+      "detail": "chars=2278"
+    },
+    {
+      "name": "首页含 Daily Brief",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "首页含独立事件数",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "首页卡片区分可信度",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "首页含词频",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "首页含情绪指标",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "阅读模式三档存在",
+      "ok": true,
+      "detail": "标准/通俗/脱水"
+    },
+    {
+      "name": "事件趋势与词频分开（数据速览内）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "首页独立事件数与事件库一致",
+      "ok": true,
+      "detail": "首页=2949 事件库=2949"
+    },
+    {
+      "name": "看变化页加载",
+      "ok": true,
+      "detail": "chars=608"
+    },
+    {
+      "name": "事件档案挂载",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "时间线区分事件发生时间",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "时间线含首次公开披露",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "时间线含媒体报道",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "事件发生日期按北京时间呈现",
+      "ok": true,
+      "detail": "2026-11-29T16:00:00.000Z 11 月 30 日"
+    },
+    {
+      "name": "主张带四态核验清单",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "相关事件区块",
+      "ok": true,
+      "detail": "该事件无关联事件，区块按规则隐藏；关联展示在主体事件页验证"
+    },
+    {
+      "name": "待验证问题区块",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "页面暴露原文链接",
+      "ok": true,
+      "detail": "https://www.ithome.com/1/032/484.htm https://www.ithome.com/1/032/484.htm"
+    },
+    {
+      "name": "事件主体区块",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "主体识别为「微软」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "相关事件按主体/实体关联",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "同一事件多篇报道聚合",
+      "ok": true,
+      "detail": "articles=2"
+    },
+    {
+      "name": "围绕事件追问并记入研究进展",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "个人中心加载",
+      "ok": true,
+      "detail": "chars=249"
+    },
+    {
+      "name": "方法论页展示影子判断",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "情报中心页加载",
+      "ok": true,
+      "detail": "chars=249"
+    },
+    {
+      "name": "题材页加载",
+      "ok": true,
+      "detail": "chars=249"
+    },
+    {
+      "name": "地区页加载",
+      "ok": true,
+      "detail": "chars=873"
+    },
+    {
+      "name": "移动端首页加载",
+      "ok": true,
+      "detail": "chars=3686"
+    },
+    {
+      "name": "吊销会话",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "停用验收账号",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "停用后登录被拒",
+      "ok": true,
+      "detail": "status=403"
+    }
+  ]
+}

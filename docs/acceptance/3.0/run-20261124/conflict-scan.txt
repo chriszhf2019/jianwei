@@ -1,0 +1,8 @@
+◇ injected env (8) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+{
+  "ok": true,
+  "scanned": 54,
+  "withCandidates": 0,
+  "created": 0,
+  "events": []
+}

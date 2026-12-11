@@ -1,0 +1,24 @@
+# 数据库只读核对 · 2026-11-24T12:17:42+08:00 · /opt/jianwei/data/corpus.db sha256:ccad593b6960cde5… (251M)
+events_total|2941
+events_active|2935
+event_articles|3006
+claims_active|3000
+evidence_active|3010
+claim_evidence_links|3015
+timeline_active|8389
+event_first_seen|2935
+ingested_at|3
+published_at|2516
+snapshot_written|2935
+events_without_published_at|445
+event_time_rows|0
+event_time_eq_published|0
+evidence_with_quote|3010
+evidence_quote_verified|0
+evidence_unverified|0
+independence_groups|22
+sources_total|44
+sources_enabled|27
+sources_enabled_never_ok|0
+articles_24h|298
+articles_first_ingested_at|142

@@ -1,0 +1,522 @@
+◇ injected env (6) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+✔ radarWatchlist: 快捷关注词幂等并入关注对象 (3.616959ms)
+✖ 导航降噪：延伸研究保留二级入口，专项工具回到上下文页面 (1.54025ms)
+✔ 功能说明与实际能力一致：详情四步主流程、处理优先级不冒充通知 (1.768792ms)
+✔ 哈希路由：首访进入新闻流，显式变化页与详情路由可恢复 (0.465166ms)
+✔ 导航目标：文章按 ID 精确解析，标题只在唯一时回退 (0.18275ms)
+✔ 导航恢复：鉴权深链等待会话、菜单可收起、专题路径不跳空锚点 (3.104833ms)
+✔ 日期展示：无效日期使用明确占位而非 Invalid Date (9.572292ms)
+✔ 行为洞察：显式归类未知动作并计算工作流次数比 (0.204375ms)
+✔ 任务指标：只按同一会话与同一文章或事件关联完成动作 (0.356084ms)
+✔ 变化提醒：看变化页标记已读不算事件处理完成 (0.148833ms)
+✔ 变化误报：只按同会话同版本归并明确反馈，标记无关不算任务完成 (0.1425ms)
+✔ 效果基线：复盘、推演方法使用与失效导航按现有流水计算 (0.204ms)
+✔ 事件预测：从事件证据形成预测也完成同一事件任务 (0.074542ms)
+✔ 推演任务：只有回到同一篇证据形成预测或决策才算完成 (0.078708ms)
+✔ parseArticleDate: RFC822 / ISO / 空格 / 纯日期 / 中文 (0.505375ms)
+✔ decisionWorkflow: 事件聚类、证据关系与关注列表匹配可复核 (2.012334ms)
+✔ decisionCase: 关注、预测与决策聚合为同一条判断链路 (1.1095ms)
+✔ decisionCase: 预测契约优先按显式 eventId 归入事件 (0.221ms)
+✔ decisionCaseProjection: 服务端案件投影忽略损坏偏好且指纹可复核 (0.524208ms)
+✔ predictionContractClient: 仅服务端返回完整契约时确认存证成功 (1.788125ms)
+✔ decisionReviewSchedule: 草稿与归档不会进入紧急待复盘 (0.048667ms)
+✔ decisionReview: 决策包能识别后续新增事实与判断强化 (0.630916ms)
+✔ decisionWorkflow: 单篇事件保留、同机构不同新闻不共用事件 ID (0.445791ms)
+✔ decisionWorkflow: 短英文别名按词边界匹配，避免 OpenAI 误命中 AI (0.184875ms)
+✔ decisionDue: 按本地自然日识别逾期、今天和临近复盘 (0.047917ms)
+✔ wechatReminders: 原生页只在点击后申请订阅，服务端默认关闭 (0.737916ms)
+✔ smartBrief: 五分钟摘要优先使用事实、影响、分歧与后续信号 (0.240125ms)
+✔ smartBrief: 重点事件排序优先近期、多来源与证据冲突 (0.482625ms)
+✔ eventFollow: 记录事件基线并在新增事实后产生待读更新 (0.682875ms)
+✔ sourceCatalog: 默认信源去重、HTTPS 且覆盖五大领域 (0.064292ms)
+✔ categoryClassifier: AI、IT、科技、财经、教育五类优先级明确 (1.525292ms)
+✔ newsRelations: 政策、监管、供应链、地缘、财报、公司事件可多标签并存 (0.090167ms)
+✔ sourceSelection: 外部文章只保留当前启用信源，站内投递不受影响 (0.217916ms)
+✔ sourceSelection: 信源下线时保留已有深度分析的文章 (0.065875ms)
+✔ sourceSelection: 过滤 RSS 中的跨域活动页与赞助内容 (0.066417ms)
+✔ articleSortTime: publishedAt 优先于 sourceDate/date；解析失败回 0 (0.036ms)
+✔ formatArticleTime: 中文日期回退真实日期而非空 (0.033458ms)
+✔ isStaleArticle: 30 天阈值 (0.042833ms)
+✔ sentimentCounts/netSentiment: 词典命中与公式 (0.088791ms)
+✔ corpusDerived: 30 天窗口排除旧闻，无 publishedAt 保留 (0.52025ms)
+✔ monitorHits: 短语需完整或具体组成词，避免 AI 首词过宽 (0.142208ms)
+✔ mediaProfile/tierBadge: 域名归一与档位 (0.045833ms)
+✔ topHotWords: 返回计数排序且过滤套话 (0.589625ms)
+✔ detectBreaking: 无显著事件返回空（重大才有） (0.210708ms)
+✔ parseFeed: 同时支持 RSS2 <item> 与 Atom <entry> (0.963458ms)
+✔ keywordHits 与监控词同样支持“短语具体组成词”兜底匹配 (0.114041ms)
+✔ splitKeyTerms: 词典/数字/普通文本分段且不重叠 (2.117083ms)
+✔ localTrendModel: 权重齐全时给方向；缺失时不伪精确 (0.096833ms)
+✔ mentionRegion/sourceRegion: 词典检测与人工来源区可复核 (0.077041ms)
+✔ composeModel: 7W 整合不丢内容 (0.089458ms)
+✔ sectorTaxonomy: 英文缩写按词边界匹配，避免 pcgamer 命中 PC (0.127958ms)
+✔ evidenceProfile: 只按真实语料计算独立来源，AI 来源线索不计入 (0.258ms)
+✔ evidenceProfile: 无链接且无发布时间时标为待核验 (0.044333ms)
+✔ evidenceProfile: 同一文章的跨媒体发布记录计入独立来源 (0.051167ms)
+✔ sanitizeEvidenceChain: 链接可点击不等于已核验，非法链接会被移除 (0.108833ms)
+✔ sanitizeEnrichPayload: AI 来源线索永远不能自报核验通过 (0.19025ms)
+✔ sanitizeCausalGraph: 保留分叉、修剪非法层级、补挂断链且不新增节点 (0.146542ms)
+✔ sanitizeFactTable: 引句只有逐字出现在原文才算已核验 (0.223041ms)
+✔ assessCausalGraphQuality: 未引用事实的节点给出证据软提示 (0.283541ms)
+✔ sanitizeCausalGraph: 没有根节点或节点过少时拒绝出图 (0.028791ms)
+✔ assessCausalGraphQuality: 套话、单线、节点过少都会被判不合格 (0.051917ms)
+✔ assessCausalGraphQuality: 具体实体 + 三分叉的图谱通过硬性检查 (0.066833ms)
+✔ sanitizeRegionImpact: 地区传导只保留结构化条件假设 (0.076791ms)
+✔ sanitizeFrequencyAnalysis: 频发归因保留证据和替代解释 (0.058833ms)
+✔ sanitizeGrayscaleAssessment: 灰度分数不冒充概率，黑白阈值由系统计算 (0.110334ms)
+✔ predictionCalibration: Brier / Log Loss / 分桶口径 (0.143417ms)
+✔ sourceVerification: 阻止本机、内网、链路本地和保留地址 (3.343708ms)
+✔ sourceVerification: HTML 元数据、正文归一与引句比较 (0.822208ms)
+✔ sourceVerification: AI 自定义地址必须使用无凭据公网 HTTPS (0.224ms)
+✔ entityGraph: 只使用真实 entityMentions，并按别名字典聚合 (0.417958ms)
+✔ regionSemantics: 区分提及、发生、受影响和未标范围 (0.090417ms)
+✔ region-entities: 输入校验与空态 (0.104167ms)
+✔ region-entities: 同一输入重复计算结果稳定（缓存命中可直接复用） (0.058208ms)
+✔ region-aggregate: 空态、非法实体过滤与共现去重 (0.431875ms)
+✔ methodRegistry: 认证标准与方法类型分离 (0.032ms)
+✔ aiCache: 缓存键包含内容和版本，并发请求只执行一次 (9.856958ms)
+✔ predictionLedger: 创建后不可覆盖，结果只能锁定一次并校验哈希 (427.705417ms)
+✔ predictionLedger: 到期状态按本地自然日计算且不自动裁决 (0.086166ms)
+✔ sourceGrouping: 已知集团合并，未知来源只按域名区分 (0.069125ms)
+✔ syndication: 确认 URL/已知同集团，文本相似只标疑似 (0.564916ms)
+✔ evaluationMetrics: 分类、概率和排序指标 (0.193875ms)
+✔ evaluationMetrics: Krippendorff nominal alpha (0.0805ms)
+✔ textRetrieval: 中文 n-gram 分词与 BM25 排序 (0.357708ms)
+✔ eventCandidates: 使用标题、实体和时间窗生成待人工判断候选 (0.341ms)
+✔ feedHealthPing: 拦截空地址与非法内网私有地址 (0.23125ms)
+✔ diagnoseFeedContract: 结构化契约探针与修复建议输出 (0.289917ms)
+✔ isDemoDataEnabled: 仅显式 =1 开启，默认零演示 (0.877542ms)
+✔ passwordPolicy: 至少 10 位且三类字符 (0.147083ms)
+✔ publicExposure: 本机不强制令牌，对外缺少条件就拒绝 (1.0625ms)
+✔ API 密钥：占位串不当成可用 (68.968834ms)
+✔ 预设管理员：须由环境变量显式配置，无写死凭据 (2.624959ms)
+✔ 游客：大白话不计入深度解读额度 (2.723125ms)
+✔ corpusMetrics: 全样本净值与极性净值分轨，语气阈值一致 (0.194917ms)
+✔ classifyAiClientError: 区分无 Key / 游客限额 / 超时 (0.869417ms)
+✖ 信任余项：推送不伪装成功、首页先看变化、因果图无假 92% (1.943583ms)
+✔ server routes: 不存在重复注册的 method+path (10.519542ms)
+✔ settings: 落盘载荷永不包含明文 API Key (0.45925ms)
+✔ client: 客户端不残留裸 fetch，也不改写 window.fetch (48.504542ms)
+✔ apiFetch: 携带同源 Cookie、背景 401 静默、显式动作才广播鉴权事件 (85.719667ms)
+✔ sessionCookie: HttpOnly + SameSite + Secure 开关与登出失效 (0.433ms)
+✔ authMiddleware: 会话令牌支持 HttpOnly Cookie，Header 优先 (0.364584ms)
+✔ auth: 前端不落地令牌，服务端登录下发并清理会话 Cookie (0.180709ms)
+✔ languageDetect: 纯英文新闻触发中文注释，中文标题不误判 (0.105667ms)
+✔ textIntegrity: 截断的 RSS 摘要不会以“预算为”烂尾展示 (0.221666ms)
+✔ roleEntities: 原文出现导演/原著时必须命中，供 Prompt 硬约束 (0.947334ms)
+✔ assessSevenElementsQuality: 原文有导演时 who/how 漏检或谎称未披露都会被拦截 (0.601584ms)
+✔ articleGrounding: 文娱新闻不再套用 SOFR/CCS/VIX 宏观模板 (0.121125ms)
+✔ keyTermTone: 泛化词“增长/风险”不再机械染色，具体短语仍保留 (0.276917ms)
+✔ sanitizeCoreLogic: 非金融行业剔除 SOFR/CCS，金融行业保留 (0.151084ms)
+✔ sourceAttribution: 正文引述的华尔街日报/Variety/THR 必须计入信源 (0.2845ms)
+✔ mediaConsensusModel: 单源时绝不能宣布“各家媒体方向一致” (0.185334ms)
+✔ findContextualArticles: 沿 IP/主创/厂牌/主题四维召回，过滤无关噪音 (0.546875ms)
+✔ timelineSanitize: 严格早于事件、剔除本条自身、精确修正约2022年 (0.687875ms)
+✔ bullBearDebate: 空泛口号、缺胜负手、跨行业指标都会被拦截 (0.232417ms)
+✔ stakeholderImpact: 片汤话、泛称、跨行业指标会被拦截 (0.238834ms)
+✔ predictionQuestions: 任意新闻生成行业专属、可证伪的预测命题 (0.4395ms)
+✔ assessPredictionQuestionQuality: 模糊/无时间窗命题不得立约 (0.285375ms)
+✔ groundedRippleStageMeta: 影视三阶指标不出现 SOFR/PMI/黄金 (0.222834ms)
+✔ industryGraph: 剔除 IT之家，补齐导演/原著/IP 方并归入三列 (0.831958ms)
+✔ predictionQuestions: 影视证伪线不得出现供应链良品率/政策支持模板 (0.215291ms)
+✔ normalizePredictionQuestion: 去掉嵌套书名号与“消息称”前缀 (0.023292ms)
+✔ normalizeBlindspotText: 不把系统模板错误甩锅给用户 (0.076291ms)
+✔ computeForecastGap: 75% 正面 vs 68% 负面 = 75% vs 32%，分歧 +43 (0.046291ms)
+✔ isCrossDomainForecastText: 影视不得出现良品率/政策支持模板 (0.03725ms)
+✔ analysisDomain: 影视/半导体/宏观金融路由一致 (0.192792ms)
+✔ analysisFramework: 任意文章都有九模块状态，影视自动补齐且不出现 SOFR (0.700917ms)
+✔ keyTermTone: 高亮密度熔断，短文本不超过 3 处 (0.23225ms)
+✔ currencyLocalize: 美元金额自动换算人民币 (0.105459ms)
+✔ judgmentReview: 复评只追加记录，不覆盖旧判断与基线 (0.432875ms)
+✔ currencyLocalize: 原文自带换算时不再叠加系统估算 (0.178417ms)
+✔ sanitizeHtmlForAI: 清除隐藏注入、零宽字符、控制字符与噪声标签 (0.371792ms)
+✔ extractMainText: 提取正文并归一化空白 (0.035459ms)
+✔ looksLikeHtml / decodeHtmlEntities: 区分纯文本与 HTML (0.069667ms)
+✔ matchCorpusArticleByUrl: 按规范化 URL 匹配，忽略 utm 与重定向差异 (0.141084ms)
+✔ parseJsonLoose: JSON 后夹带说明文字/重复对象也能正确截取 (0.151625ms)
+✔ parseJsonLoose: 输出被截断时保留已完成的顶层字段 (0.055209ms)
+✔ sanitizeCausalGraph: cause 放 root 下游、ripple1 挂 cause 时自动归位 (0.167083ms)
+✔ corpus: 清理历史伪造的 AI 字段（幂等，不误删真实内容） (0.793958ms)
+✔ rankingWeights: 默认权重下纯时效条目封顶常规、实质信号可升级 (0.06525ms)
+✔ rankingWeights: 权重可覆盖（配置化）且阈值随配置生效 (0.040042ms)
+✔ rankingWeights: 后台输入经 sanitize 回落默认值，可驱动 rankDailyEvents (0.464916ms)
+✔ rankingWeights: 分项得分合计可解释，且与总分函数一致 (0.114167ms)
+✔ smartBrief: 单源纯时效条目不算重点，多源事件可升级 (0.319041ms)
+✔ syndication: 500 篇候选的两两比较不再重复解析与重建 bigram (95.080041ms)
+✔ sourceSelection: 跨域条目默认拒绝，仅显式测试开关放行 (0.249ms)
+✔ topicStage: 零星信号归 early（篇数不足 2 不升级，即使有矛盾证据） (0.062958ms)
+✔ topicStage: 稳定发酵归 debate（≥2 篇且多信源，或出现矛盾证据） (0.034875ms)
+✔ topicStage: 多信源快速升温归 breakout（≥6 篇且 ≥3 信源） (0.026375ms)
+✔ topicStage: 矛盾证据词表包含匹配（大小写不敏感） (0.063083ms)
+✔ topicCluster: 同一事件多信源近似标题应合并为一个簇（正例） (0.235375ms)
+✔ topicCluster: 无关标题同时间窗口不应合并（反例） (0.086459ms)
+✔ topicCluster: 同一篇文章重复传入按 id 去重，不重复计数 (0.070708ms)
+✔ feedback routes: 未登录 401 / 参数校验 / 成功写入 / 管理员导出脱敏 (74.417583ms)
+✔ 个人推演：只从收藏与知识库派生可解释关联，并生成核验问题 (0.605042ms)
+✔ 情景证据匹配：保留命中词和命中字段，不把无关文章算作支持 (0.435333ms)
+✔ 按需新闻：从自然语言解析数量、时间、分类和主题词 (0.98825ms)
+✔ 语料缓存：先恢复缓存，再拉取服务端，服务端结果最后写入 (0.068833ms)
+✔ 语料缓存：首屏加载窗口有界，避免一次拉取全部全文 (0.026541ms)
+✔ 语料缓存：服务端刷新失败时保留缓存可用状态 (0.05875ms)
+✔ 语料缓存：元数据记录文章数、服务端批次与最新文章时间 (0.098708ms)
+✔ 按需新闻：只返回时间窗口内符合需求的真实文章并保留来源 (1.328875ms)
+✔ 按需新闻：没有匹配报道时保持空结果，不补造新闻 (0.216208ms)
+✔ 信源健康：只看真实时间戳——无记录即未检查 (0.053291ms)
+✔ 信源覆盖率：六层、国家、语言、类型全部由行数据算出 (0.270167ms)
+✔ 信源覆盖率：空表不编数字，空缺如实报出 (0.075208ms)
+✔ 采集频次分档：按类型与层级给出间隔，不会把所有来源定成一个频率 (0.054292ms)
+✔ 采集逾期：只对启用且有成功记录的来源判断，容忍 3 倍间隔 (0.050417ms)
+✔ 单源依赖度：份额以全部文章为分母，超 40% 列为单源依赖 (0.113666ms)
+✔ 单源依赖度：空语料不编数字 (0.044791ms)
+✔ 事件成员差异：只报新增与移除，排序稳定 (0.067083ms)
+✔ 事件重建窗口：只取时间窗内文章，按新到旧截断 (0.074125ms)
+✔ 人工合并：来源事件并入主事件后消失，来源计数重算 (0.246ms)
+✔ 人工合并：目标不存在时跳过而不是造事件 (0.041333ms)
+✔ 人工拆分：指定文章进入新事件，父事件保留其余文章 (0.100542ms)
+✔ 人工拆分：不允许把整个事件都拆走 (0.039208ms)
+✔ 证据独立性分组：同社不同域名归一组，不同来源分开 (0.045833ms)
+✔ 双时间轴：只落真实时间字段，不把发布时间当事件时间 (0.216709ms)
+✔ 双时间轴：全部时间缺失时只生成快照写入一条，不编任何历史 (0.040917ms)
+ℹ tests 178
+ℹ suites 0
+ℹ pass 176
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1118.896125
+
+✖ failing tests:
+
+test at scripts/unit.test.ts:261:1
+✖ 导航降噪：延伸研究保留二级入口，专项工具回到上下文页面 (1.54025ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (/Users/zhaohf/Downloads/app002/jianwei-main/scripts/unit.test.ts:274:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at scripts/unit.test.ts:3421:1
+✖ 信任余项：推送不伪装成功、首页先看变化、因果图无假 92% (1.943583ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /今日词典摘要与词频（可展开）/. Input:
+  
+  "import React, { lazy, Suspense, useState, useMemo, useEffect } from 'react';\n" +
+    'import { \n' +
+    '  NewsArticle, \n' +
+    '  HomeReadingMode, \n' +
+    '  UserPersona, \n' +
+    '  RadarKeyword,\n' +
+    '  ReadingDensity,\n' +
+    "} from '../../types';\n" +
+    "import { HomeHeroStatus } from './HomeHeroStatus';\n" +
+    "import { MarketHotspotCard } from './MarketHotspotCard';\n" +
+    "import { TrendComparisonCard } from './TrendComparisonCard';\n" +
+    "import { StandardModeFeed } from './StandardModeFeed';\n" +
+    "import { DailyFocusSection } from './DailyFocusSection';\n" +
+    'import {\n' +
+    '  UserCheck,\n' +
+    '  ShieldCheck,\n' +
+    '  Bookmark,\n' +
+    '  Radio,\n' +
+    '  Target,\n' +
+    '  Sparkles,\n' +
+    '  Link2,\n' +
+    '  FileText,\n' +
+    '  SlidersHorizontal,\n' +
+    '  ChevronDown,\n' +
+    "} from 'lucide-react';\n" +
+    "import { deriveFromList } from '../../utils/corpusMetrics';\n" +
+    "import { articleSortTime, parseArticleDate, filterTodayBoardArticles } from '../../utils/articleTime';\n" +
+    "import { detectBreaking, topHotWords } from '../../utils/todayBrief';\n" +
+    "import { NEWS_INTEREST_GROUPS, SECTOR_TAXONOMY, keywordMatches, matchesNewsInterestGroups } from '../../utils/sectorTaxonomy';\n" +
+    "import { monitorHits } from '../../utils/monitorKeywords';\n" +
+    "import { buildEvidenceProfile, headlineSimilarity } from '../../utils/evidenceProfile';\n" +
+    "import { buildEventBundles } from '../../utils/decisionWorkflow';\n" +
+    "import { getArticleCanonicalCategory, CATEGORY_THEMES } from '../../utils/categoryClassifier';\n" +
+    '\n' +
+    'const TongsuModeFeed = lazy(() =>\n' +
+    "  import('./TongsuModeFeed').then((module) => ({ default: module.TongsuModeFeed }))\n" +
+    ');\n' +
+    'const DehydratedModeFeed = lazy(() =>\n' +
+    "  import('./DehydratedModeFeed').then((module) => ({ default: module.DehydratedModeFeed }))\n" +
+    ');\n' +
+    '\n' +
+    'export type NewsSkill =\n' +
+    "  | 'plain'\n" +
+    "  | 'dehydrate'\n" +
+    "  | 'interpret'\n" +
+    "  | 'sevenw'\n" +
+    "  | 'verdict'\n" +
+    "  | 'trend'\n" +
+    "  | 'risk'\n" +
+    "  | 'timeline'\n" +
+    "  | 'stakeholders'\n" +
+    "  | 'corelogic'\n" +
+    "  | 'debate'\n" +
+    "  | 'relatednews'\n" +
+    "  | 'enrich';\n" +
+    '\n' +
+    'interface HomeViewProps {\n' +
+    '  articles: NewsArticle[];\n' +
+    '  readingMode: HomeReadingMode;\n' +
+    '  onSelectReadingMode: (mode: HomeReadingMode) => void;\n' +
+    '  selectedPersona: UserPersona;\n' +
+    '  radarKeywords: RadarKeyword[];\n' +
+    '  bookmarkedIds: string[];\n' +
+    '  followedEventIds: string[];\n' +
+    '  followedTags: string[];\n' +
+    '  /** 用户设置中的兴趣领域；非空时首页默认进入「我的领域」。 */\n' +
+    '  interestGroups: string[];\n' +
+    '  onSelectArticle: (article: NewsArticle) => void;\n' +
+    "  onSelectArticleWithTab?: (article: NewsArticle, tab?: import('../../types').CognitiveDetailTab) => void;\n" +
+    '  onToggleBookmark: (articleId: string) => void;\n' +
+    "  onToggleFollowEvent: (bundle: import('../../utils/decisionWorkflow').EventBundle) => void;\n" +
+    '  onOpenChanges: () => void;\n' +
+    '  onToggleFollowTag: (tag: string) => void;\n' +
+    '  /** 技能型单项生成：sevenw=7W事件模型 / trend=趋势情景 / risk=风险审稿；成功返回更新后文章，失败返回 null */\n' +
+    '  onRunSkill?: (skill: NewsSkill, article: NewsArticle) => Promise<NewsArticle | null>;\n' +
+    '  onRemoveRadar?: (id: string) => void;\n' +
+    '  onOpenAudioBriefing: () => void;\n' +
+    '  onOpenAddRadar: () => void;\n' +
+    '  onOpenTermExplain: (term: string) => void;\n' +
+    '  onOpenSettings?: () => void;\n' +
+    '  onOpenShareCard?: (article: NewsArticle) => void;\n' +
+    '  /** 打开「分析外部文章」：提交站外链接 / 正文 */\n' +
+    '  onOpenAnalyze?: () => void;\n' +
+    '  /** 打开「地区情报」页（当日全球地区热点） */\n' +
+    '  onOpenRegion?: () => void;\n' +
+    '  readingDensity?: ReadingDensity;\n' +
+    '}\n' +
+    '\n' +
+    'export const HomeView: React.FC<HomeViewProps> = ({\n' +
+    '  articles,\n' +
+    '  readingMode,\n' +
+    '  onSelectReadingMode,\n' +
+    '  selectedPersona,\n' +
+    '  radarKeywords,\n' +
+    '  bookmarkedIds,\n' +
+    '  followedEventIds,\n' +
+    '  followedTags,\n' +
+    '  interestGroups,\n' +
+    '  onSelectArticle,\n' +
+    '  onSelectArticleWithTab,\n' +
+    '  onToggleBookmark,\n' +
+    '  onToggleFollowEvent,\n' +
+    '  onOpenChanges,\n' +
+    '  onToggleFollowTag,\n' +
+    '  onRunSkill,\n' +
+    '  onRemoveRadar,\n' +
+    '  onOpenAudioBriefing,\n' +
+    '  onOpenAddRadar,\n' +
+    '  onOpenTermExplain,\n' +
+    '  onOpenSettings,\n' +
+    '  onOpenShareCard,\n' +
+    '  onOpenAnalyze,\n' +
+    '  onOpenRegion,\n' +
+    "  readingDensity = 'comfortable',\n" +
+    '}) => {\n' +
+    '\n' +
+    '  const [selectedCategory, setSelectedCategory] = useState<string>(() =>\n' +
+    "    interestGroups.length > 0 ? '我的领域' : '全部'\n" +
+    '  );\n' +
+    '  const [selectedRadarFilter, setSelectedRadarFilter] = useState<string | null>(null);\n' +
+    '  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);\n' +
+    '  // 注：每条当日新闻都可深度解读（点开详情即由 /api/enrich 生成），故不再提供\n' +
+    '  // “深度解读/外部信源”筛选口径——解析状态用卡片徽标体现（见 StandardModeFeed）。\n' +
+    '  // 分页：每次展示 20 条，底部“再看 20 条”继续\n' +
+    '  const [visibleCount, setVisibleCount] = useState(20);\n' +
+    '  const PAGE_SIZE = 20;\n' +
+    "  const interestSignature = interestGroups.join('|');\n" +
+    '\n' +
+    '  useEffect(() => {\n' +
+    '    setSelectedCategory((current) => {\n' +
+    '      if (interestGroups.length > 0) {\n' +
+    "        return current === '全部' || current === '外部信源' ? '我的领域' : current;\n" +
+    '      }\n' +
+    "      return current === '我的领域' ? '全部' : current;\n" +
+    '    });\n' +
+    '  }, [interestSignature]);\n' +
+    '\n' +
+    '  // —— 当日看板：今日发布 + 今日同步入库的外部条目；不足也不回退近 30 天 ——\n' +
+    '  const { todayList, dToday, breaking, sectorHeat, dayStartTs } = useMemo(() => {\n' +
+    '    const now = new Date();\n' +
+    '    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();\n' +
+    '    const list = filterTodayBoardArticles(articles);\n' +
+    '    const today = deriveFromList(list);\n' +
+    '    // 今日赛道热度：每个赛道 = 命中文章数 + 命中 top 词（真实派生）\n' +
+    '    const sectorAgg = new Map<string, { count: number; words: Map<string, number> }>();\n' +
+    '    for (const a of list) {\n' +
+    "      const text = `${a.title || ''} ${a.summary || ''}`.toLowerCase();\n" +
+    '      for (const sec of SECTOR_TAXONOMY) {\n' +
+    '        const hits = sec.keywords.filter((kw) => kw.trim().length >= 2 && keywordMatches(text, kw));\n' +
+    '        if (hits.length === 0) continue;\n' +
+    '        const e = sectorAgg.get(sec.id) || { count: 0, words: new Map<string, number>() };\n' +
+    '        e.count += 1;\n' +
+    '        for (const kw of hits) {\n' +
+    '          const low = kw.toLowerCase();\n' +
+    '          const canonical = SECTOR_TAXONOMY.flatMap((s) => s.keywords).find((k) => k.toLowerCase() === low) || kw;\n' +
+    '          e.words.set(canonical, (e.words.get(canonical) || 0) + 1);\n' +
+    '        }\n' +
+    '        sectorAgg.set(sec.id, e);\n' +
+    '      }\n' +
+    '    }\n' +
+    '    const heat = [...sectorAgg.entries()]\n' +
+    '      .map(([id, e]) => {\n' +
+    '        const def = SECTOR_TAXONOMY.find((s) => s.id === id);\n' +
+    '        const topWords = [...e.words.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w]) => w);\n' +
+    '        return { id, name: def?.name || id, count: e.count, topWords };\n' +
+    '      })\n' +
+    '      .sort((a, b) => b.count - a.count)\n' +
+    '      .slice(0, 5);\n' +
+    '    return {\n' +
+    '      todayList: list,\n' +
+    '      dToday: today,\n' +
+    '      breaking: detectBreaking(list),\n' +
+    '      sectorHeat: heat,\n' +
+    '      dayStartTs: dayStart,\n' +
+    '    };\n' +
+    '  }, [articles]);\n' +
+    '\n' +
+    '  // 市场热点候选词：今日热词 + 各赛道代表词（都由真实语料派生）\n' +
+    '  const hotspotSuggestions = useMemo(() => {\n' +
+    '    const words = topHotWords(todayList, 10).map((item) => item.word);\n' +
+    '    const sectorWords = sectorHeat.map((sector) => sector.topWords[0]).filter(Boolean);\n' +
+    '    return [...words, ...sectorWords];\n' +
+    '  }, [todayList, sectorHeat]);\n' +
+    '\n' +
+    '  const interestNames = useMemo(\n' +
+    '    () => NEWS_INTEREST_GROUPS.filter((group) => interestGroups.includes(group.id)).map((group) => group.name),\n' +
+    '    [interestSignature]\n' +
+    '  );\n' +
+    '\n' +
+    '  const categories = useMemo(() => {\n' +
+    '    const topic = [\n' +
+    "      ...(interestGroups.length > 0 ? ['我的领域'] : []),\n" +
+    "      '全部',\n" +
+    "      '关注',\n" +
+    "      '影响我',\n" +
+    "      'AI',\n" +
+    "      '财经',\n" +
+    "      '科技',\n" +
+    "      'IT',\n" +
+    "      '教育',\n" +
+    '    ];\n' +
+    '    // 有监控词时，在“关注/影响我”附近插入「监控中」筛选\n' +
+    '    if (radarKeywords.length > 0) {\n' +
+    "      const idx = topic.indexOf('影响我');\n" +
+    "      if (idx >= 0) topic.splice(idx, 0, '监控中');\n" +
+    '    }\n' +
+    '    return {\n' +
+    '      topic,\n' +
+    "      evidence: ['多源印证'],\n" +
+    '    };\n' +
+    '  }, [interestSignature, radarKeywords]);\n' +
+    '\n' +
+    '  const primaryCategories = categories.topic.filter((category) =>\n' +
+    "    ['全部', '关注', '影响我', '监控中', '我的领域'].includes(category)\n" +
+    '  );\n' +
+    '  const advancedCategories = [\n' +
+    '    ...categories.topic.filter((category) => !primaryCategories.includes(category)),\n' +
+    '    ...categories.evidence,\n' +
+    '  ];\n' +
+    '  const advancedFilterActive = advancedCategories.includes(selectedCategory);\n' +
+    '\n' +
+    '  // —— 当日信息流池：今日真实发布，或今日同步入库的外部稿（不静默扩到近 30 天） ——\n' +
+    '  const todayFeed = useMemo(() => {\n' +
+    '    return filterTodayBoardArticles(articles, dayStartTs + 12 * 3600 * 1000);\n' +
+    '  }, [articles, dayStartTs]);\n' +
+    '\n' +
+    '  // 近 3 日信息流池 (72 小时范围)\n' +
+    '  const threeDayFeed = useMemo(() => {\n' +
+    '    const threeDaysAgo = dayStartTs - 2 * 24 * 3600 * 1000;\n' +
+    '    const nextDay = dayStartTs + 24 * 3600 * 1000;\n' +
+    '    return articles.filter((a) => {\n' +
+    '      const ts =\n' +
+    "        parseArticleDate(a.publishedAt || '') ??\n" +
+    "        parseArticleDate(a.sourceDate || '') ??\n" +
+    "        parseArticleDate(a.date || '') ??\n" +
+    '        0;\n' +
+    '      return ts >= threeDaysAgo && ts < nextDay;\n' +
+    '    });\n' +
+    '  }, [articles, dayStartTs]);\n' +
+    '\n' +
+    '  // 时间窗口选择（默认今日；近 3 日 / 全部需手动切换，不静默扩窗）\n' +
+    "  const [timeHorizon, setTimeHorizon] = useState<'today' | '3d' | 'all'>('today');\n" +
+    '\n' +
+    '  const followedEventArticleIds = useMemo(\n' +
+    '    () => new Set(\n' +
+    '      buildEventBundles(articles)\n' +
+    '        .filter((bundle) => followedEventIds.includes(bundle.event.id))\n' +
+    '        .flatMap((bundle) => bundle.event.articleIds)\n' +
+    '    ),\n' +
+    '    [articles, followedEventIds]\n' +
+    '  );\n' +
+    '\n' +
+    '  // 当日静默检测：今日确实无任何新情报\n' +
+    '  const isQuietDay = todayFeed.length === 0;\n' +
+    '\n' +
+    '  // 基础底池：严格按所选时间窗；今日空则空，不自动塞近 3 日/全部\n' +
+    '  const basePool = useMemo(() => {\n' +
+    "    if (timeHorizon === 'today') return todayFeed;\n" +
+    "    if (timeHorizon === '3d') return threeDayFeed;\n" +
+    '    return articles;\n' +
+    '  }, [timeHorizon, todayFeed, threeDayFeed, articles]);\n' +
+    '\n' +
+    '  // 当前底池命中监控词的条数（分类 pill 徽章）\n' +
+    '  const monitorMatchCount = useMemo(\n' +
+    '    () => basePool.filter((a) => monitorHits(a, radarKeywords).length > 0).length,\n' +
+    '    [basePool, radarKeywords]\n' +
+    '  );\n' +
+    '\n' +
+    '  // Filtered list（按底池 → 分类/热词筛选 → 按真实时间倒序）\n' +
+    '  const filteredArticles = useMemo(() => {\n' +
+    '    return basePool\n' +
+    '      .filter((article) => {\n' +
+    '        // If a radar keyword is clicked in widget\n' +
+    '        if (selectedRadarFilter) {\n' +
+    '          const q = selectedRadarFilter.toLowerCase();\n' +
+    '          const matchesRadar =\n' +
+    '            article.title.toLowerCase().includes(q) ||\n' +
+    '            article.tags.some((t) => t.toLowerCase().includes(q)) ||\n' +
+    '            article.summary.toLowerCase().includes(q);\n' +
+    '          if (!matchesRadar) return false;\n' +
+    '        }\n' +
+    '\n' +
+    "        if (selectedCategory === '监控中') {\n" +
+    '          // 只看命中“我的监控词”的新闻\n' +
+    '          return monitorHits(article, radarKeywords).length > 0;\n' +
+    '        }\n' +
+    "        if (selectedCategory === '我的领域') {\n" +
+    '          return matchesNewsInterestGroups(article, interestGroups);\n' +
+    '        }\n' +
+    "        if (selectedCategory === '全部') return true;\n" +
+    "        if (selectedCategory === '多源印证') {\n" +
+    '          return buildEvidenceProfile(article, articles'... 30638 more characters
+  
+      at TestContext.<anonymous> (/Users/zhaohf/Downloads/app002/jianwei-main/scripts/unit.test.ts:3431:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "import React, { lazy, Suspense, useState, useMemo, useEffect } from 'react';\nimport { \n  NewsArticle, \n  HomeReadingMode, \n  UserPersona, \n  RadarKeyword,\n  ReadingDensity,\n} from '../../types';\nimport { HomeHeroStatus } from './HomeHeroStatus';\nimport { MarketHotspotCard } from './MarketHotspotCard';\nimport { TrendComparisonCard } from './TrendComparisonCard';\nimport { StandardModeFeed } from './StandardModeFeed';\nimport { DailyFocusSection } from './DailyFocusSection';\nimport {\n  UserCheck,\n  ShieldCheck,\n  Bookmark,\n  Radio,\n  Target,\n  Sparkles,\n  Link2,\n  FileText,\n  SlidersHorizontal,\n  ChevronDown,\n} from 'lucide-react';\nimport { deriveFromList } from '../../utils/corpusMetrics';\nimport { articleSortTime, parseArticleDate, filterTodayBoardArticles } from '../../utils/articleTime';\nimport { detectBreaking, topHotWords } from '../../utils/todayBrief';\nimport { NEWS_INTEREST_GROUPS, SECTOR_TAXONOMY, keywordMatches, matchesNewsInterestGroups } from '../../utils/sectorTaxonomy';\nimport { monitorHits } from '../../utils/monitorKeywords';\nimport { buildEvidenceProfile, headlineSimilarity } from '../../utils/evidenceProfile';\nimport { buildEventBundles } from '../../utils/decisionWorkflow';\nimport { getArticleCanonicalCategory, CATEGORY_THEMES } from '../../utils/categoryClassifier';\n\nconst TongsuModeFeed = lazy(() =>\n  import('./TongsuModeFeed').then((module) => ({ default: module.TongsuModeFeed }))\n);\nconst DehydratedModeFeed = lazy(() =>\n  import('./DehydratedModeFeed').then((module) => ({ default: module.DehydratedModeFeed }))\n);\n\nexport type NewsSkill =\n  | 'plain'\n  | 'dehydrate'\n  | 'interpret'\n  | 'sevenw'\n  | 'verdict'\n  | 'trend'\n  | 'risk'\n  | 'timeline'\n  | 'stakeholders'\n  | 'corelogic'\n  | 'debate'\n  | 'relatednews'\n  | 'enrich';\n\ninterface HomeViewProps {\n  articles: NewsArticle[];\n  readingMode: HomeReadingMode;\n  onSelectReadingMode: (mode: HomeReadingMode) => void;\n  selectedPersona: UserPersona;\n  radarKeywords: RadarKeyword[];\n  bookmarkedIds: string[];\n  followedEventIds: string[];\n  followedTags: string[];\n  /** 用户设置中的兴趣领域；非空时首页默认进入「我的领域」。 */\n  interestGroups: string[];\n  onSelectArticle: (article: NewsArticle) => void;\n  onSelectArticleWithTab?: (article: NewsArticle, tab?: import('../../types').CognitiveDetailTab) => void;\n  onToggleBookmark: (articleId: string) => void;\n  onToggleFollowEvent: (bundle: import('../../utils/decisionWorkflow').EventBundle) => void;\n  onOpenChanges: () => void;\n  onToggleFollowTag: (tag: string) => void;\n  /** 技能型单项生成：sevenw=7W事件模型 / trend=趋势情景 / risk=风险审稿；成功返回更新后文章，失败返回 null */\n  onRunSkill?: (skill: NewsSkill, article: NewsArticle) => Promise<NewsArticle | null>;\n  onRemoveRadar?: (id: string) => void;\n  onOpenAudioBriefing: () => void;\n  onOpenAddRadar: () => void;\n  onOpenTermExplain: (term: string) => void;\n  onOpenSettings?: () => void;\n  onOpenShareCard?: (article: NewsArticle) => void;\n  /** 打开「分析外部文章」：提交站外链接 / 正文 */\n  onOpenAnalyze?: () => void;\n  /** 打开「地区情报」页（当日全球地区热点） */\n  onOpenRegion?: () => void;\n  readingDensity?: ReadingDensity;\n}\n\nexport const HomeView: React.FC<HomeViewProps> = ({\n  articles,\n  readingMode,\n  onSelectReadingMode,\n  selectedPersona,\n  radarKeywords,\n  bookmarkedIds,\n  followedEventIds,\n  followedTags,\n  interestGroups,\n  onSelectArticle,\n  onSelectArticleWithTab,\n  onToggleBookmark,\n  onToggleFollowEvent,\n  onOpenChanges,\n  onToggleFollowTag,\n  onRunSkill,\n  onRemoveRadar,\n  onOpenAudioBriefing,\n  onOpenAddRadar,\n  onOpenTermExplain,\n  onOpenSettings,\n  onOpenShareCard,\n  onOpenAnalyze,\n  onOpenRegion,\n  readingDensity = 'comfortable',\n}) => {\n\n  const [selectedCategory, setSelectedCategory] = useState<string>(() =>\n    interestGroups.length > 0 ? '我的领域' : '全部'\n  );\n  const [selectedRadarFilter, setSelectedRadarFilter] = useState<string | null>(null);\n  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);\n  // 注：每条当日新闻都可深度解读（点开详情即由 /api/enrich 生成），故不再提供\n  // “深度解读/外部信源”筛选口径——解析状态用卡片徽标体现（见 StandardModeFeed）。\n  // 分页：每次展示 20 条，底部“再看 20 条”继续\n  const [visibleCount, setVisibleCount] = useState(20);\n  const PAGE_SIZE = 20;\n  const interestSignature = interestGroups.join('|');\n\n  useEffect(() => {\n    setSelectedCategory((current) => {\n      if (interestGroups.length > 0) {\n        return current === '全部' || current === '外部信源' ? '我的领域' : current;\n      }\n      return current === '我的领域' ? '全部' : current;\n    });\n  }, [interestSignature]);\n\n  // —— 当日看板：今日发布 + 今日同步入库的外部条目；不足也不回退近 30 天 ——\n  const { todayList, dToday, breaking, sectorHeat, dayStartTs } = useMemo(() => {\n    const now = new Date();\n    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();\n    const list = filterTodayBoardArticles(articles);\n    const today = deriveFromList(list);\n    // 今日赛道热度：每个赛道 = 命中文章数 + 命中 top 词（真实派生）\n    const sectorAgg = new Map<string, { count: number; words: Map<string, number> }>();\n    for (const a of list) {\n      const text = `${a.title || ''} ${a.summary || ''}`.toLowerCase();\n      for (const sec of SECTOR_TAXONOMY) {\n        const hits = sec.keywords.filter((kw) => kw.trim().length >= 2 && keywordMatches(text, kw));\n        if (hits.length === 0) continue;\n        const e = sectorAgg.get(sec.id) || { count: 0, words: new Map<string, number>() };\n        e.count += 1;\n        for (const kw of hits) {\n          const low = kw.toLowerCase();\n          const canonical = SECTOR_TAXONOMY.flatMap((s) => s.keywords).find((k) => k.toLowerCase() === low) || kw;\n          e.words.set(canonical, (e.words.get(canonical) || 0) + 1);\n        }\n        sectorAgg.set(sec.id, e);\n      }\n    }\n    const heat = [...sectorAgg.entries()]\n      .map(([id, e]) => {\n        const def = SECTOR_TAXONOMY.find((s) => s.id === id);\n        const topWords = [...e.words.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w]) => w);\n        return { id, name: def?.name || id, count: e.count, topWords };\n      })\n      .sort((a, b) => b.count - a.count)\n      .slice(0, 5);\n    return {\n      todayList: list,\n      dToday: today,\n      breaking: detectBreaking(list),\n      sectorHeat: heat,\n      dayStartTs: dayStart,\n    };\n  }, [articles]);\n\n  // 市场热点候选词：今日热词 + 各赛道代表词（都由真实语料派生）\n  const hotspotSuggestions = useMemo(() => {\n    const words = topHotWords(todayList, 10).map((item) => item.word);\n    const sectorWords = sectorHeat.map((sector) => sector.topWords[0]).filter(Boolean);\n    return [...words, ...sectorWords];\n  }, [todayList, sectorHeat]);\n\n  const interestNames = useMemo(\n    () => NEWS_INTEREST_GROUPS.filter((group) => interestGroups.includes(group.id)).map((group) => group.name),\n    [interestSignature]\n  );\n\n  const categories = useMemo(() => {\n    const topic = [\n      ...(interestGroups.length > 0 ? ['我的领域'] : []),\n      '全部',\n      '关注',\n      '影响我',\n      'AI',\n      '财经',\n      '科技',\n      'IT',\n      '教育',\n    ];\n    // 有监控词时，在“关注/影响我”附近插入「监控中」筛选\n    if (radarKeywords.length > 0) {\n      const idx = topic.indexOf('影响我');\n      if (idx >= 0) topic.splice(idx, 0, '监控中');\n    }\n    return {\n      topic,\n      evidence: ['多源印证'],\n    };\n  }, [interestSignature, radarKeywords]);\n\n  const primaryCategories = categories.topic.filter((category) =>\n    ['全部', '关注', '影响我', '监控中', '我的领域'].includes(category)\n  );\n  const advancedCategories = [\n    ...categories.topic.filter((category) => !primaryCategories.includes(category)),\n    ...categories.evidence,\n  ];\n  const advancedFilterActive = advancedCategories.includes(selectedCategory);\n\n  // —— 当日信息流池：今日真实发布，或今日同步入库的外部稿（不静默扩到近 30 天） ——\n  const todayFeed = useMemo(() => {\n    return filterTodayBoardArticles(articles, dayStartTs + 12 * 3600 * 1000);\n  }, [articles, dayStartTs]);\n\n  // 近 3 日信息流池 (72 小时范围)\n  const threeDayFeed = useMemo(() => {\n    const threeDaysAgo = dayStartTs - 2 * 24 * 3600 * 1000;\n    const nextDay = dayStartTs + 24 * 3600 * 1000;\n    return articles.filter((a) => {\n      const ts =\n        parseArticleDate(a.publishedAt || '') ??\n        parseArticleDate(a.sourceDate || '') ??\n        parseArticleDate(a.date || '') ??\n        0;\n      return ts >= threeDaysAgo && ts < nextDay;\n    });\n  }, [articles, dayStartTs]);\n\n  // 时间窗口选择（默认今日；近 3 日 / 全部需手动切换，不静默扩窗）\n  const [timeHorizon, setTimeHorizon] = useState<'today' | '3d' | 'all'>('today');\n\n  const followedEventArticleIds = useMemo(\n    () => new Set(\n      buildEventBundles(articles)\n        .filter((bundle) => followedEventIds.includes(bundle.event.id))\n        .flatMap((bundle) => bundle.event.articleIds)\n    ),\n    [articles, followedEventIds]\n  );\n\n  // 当日静默检测：今日确实无任何新情报\n  const isQuietDay = todayFeed.length === 0;\n\n  // 基础底池：严格按所选时间窗；今日空则空，不自动塞近 3 日/全部\n  const basePool = useMemo(() => {\n    if (timeHorizon === 'today') return todayFeed;\n    if (timeHorizon === '3d') return threeDayFeed;\n    return articles;\n  }, [timeHorizon, todayFeed, threeDayFeed, articles]);\n\n  // 当前底池命中监控词的条数（分类 pill 徽章）\n  const monitorMatchCount = useMemo(\n    () => basePool.filter((a) => monitorHits(a, radarKeywords).length > 0).length,\n    [basePool, radarKeywords]\n  );\n\n  // Filtered list（按底池 → 分类/热词筛选 → 按真实时间倒序）\n  const filteredArticles = useMemo(() => {\n    return basePool\n      .filter((article) => {\n        // If a radar keyword is clicked in widget\n        if (selectedRadarFilter) {\n          const q = selectedRadarFilter.toLowerCase();\n          const matchesRadar =\n            article.title.toLowerCase().includes(q) ||\n            article.tags.some((t) => t.toLowerCase().includes(q)) ||\n            article.summary.toLowerCase().includes(q);\n          if (!matchesRadar) return false;\n        }\n\n        if (selectedCategory === '监控中') {\n          // 只看命中“我的监控词”的新闻\n          return monitorHits(article, radarKeywords).length > 0;\n        }\n        if (selectedCategory === '我的领域') {\n          return matchesNewsInterestGroups(article, interestGroups);\n        }\n        if (selectedCategory === '全部') return true;\n        if (selectedCategory === '多源印证') {\n          return buildEvidenceProfile(article, articles"... 30638 more characters,
+    expected: /今日词典摘要与词频（可展开）/,
+    operator: 'match',
+    diff: 'simple'
+  }

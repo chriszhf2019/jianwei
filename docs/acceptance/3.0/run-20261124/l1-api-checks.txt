@@ -1,0 +1,13 @@
+# L1 API 契约检查 · 2026-11-24T12:17:36+08:00 · https://new.velolabs.top
+GET /api/health -> 200
+GET /api/events?limit=2 -> 200
+GET /api/events/evt_tgzh7x -> 200
+GET /api/events/by-article/feed-1795408462641-30 -> 200
+GET /api/events/by-article/feed-missing -> 404
+GET /api/events/evt_missing -> 404
+GET /api/admin/events -> 401
+GET /api/admin/sources -> 401
+GET /api/auth/me -> 200
+GET /api/preferences -> 200
+GET /api/snapshot -> 200
+POST /api/events -> 401

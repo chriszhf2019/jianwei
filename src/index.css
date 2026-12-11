@@ -1,0 +1,159 @@
+@import "@fontsource-variable/noto-sans-sc/index.css";
+@import "@fontsource-variable/noto-serif-sc/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+@import "tailwindcss";
+
+/* Tailwind v4 主题接线：让 font-sans / font-serif / font-mono 工具类使用站内字体栈 */
+@theme {
+  /* 开源字体（OFL）：思源黑体 / 思源宋体 / JetBrains Mono，随站点自托管 */
+  --font-sans: 'Noto Sans SC Variable', 'Noto Sans SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei', 'PingFang SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Noto Serif SC Variable', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, Georgia, serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, ui-monospace, monospace;
+
+  /* 语义色 token：生成 text-brand / bg-paper / text-ink 等工具类。
+     新代码用这些，不要再写 text-[#E3120B]（历史代码里有 415 处）。 */
+  --color-brand: #E3120B;      /* 报眉红 */
+  --color-brand-soft: #FFF1E5; /* FT 鲑鱼底 */
+  --color-paper: #FAF8F5;
+  --color-ink: #1E293B;
+  --color-proof: #0D47A1;      /* 核验蓝 */
+
+  /* 排版 token：正文与元信息的最小可读字号。
+     micro 是「任何文字的下限」——不允许出现低于 12px 的界面文字。 */
+  --text-micro: 0.75rem;    /* 12px 徽章、时间戳 */
+  --text-caption: 0.8125rem;/* 13px 卡片元信息 */
+  --text-body: 0.9375rem;   /* 15px 列表摘要 */
+  --text-lead: 1.0625rem;   /* 17px 导语 */
+}
+
+@layer base {
+  :root {
+    --paper-warm: #FAF8F5; /* 与组件内统一使用的暖纸色保持一致 */
+    --paper-card: #FFFFFF;
+    --economist-red: #E3120B;
+    --ft-salmon: #FFF1E5;
+    --proof-blue: #0D47A1;
+    --ink-dark: #1E293B;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--paper-warm);
+    color: var(--ink-dark);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-serif-sc {
+  font-family: 'Noto Serif SC Variable', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, Georgia, serif;
+}
+
+.font-sans-ui {
+  font-family: 'Noto Sans SC Variable', 'Noto Sans SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.font-cinzel {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+/* Custom newspaper hairline divider */
+.hairline-b {
+  border-bottom: 1px solid rgba(30, 41, 59, 0.12);
+}
+.hairline-t {
+  border-top: 1px solid rgba(30, 41, 59, 0.12);
+}
+.hairline-r {
+  border-right: 1px solid rgba(30, 41, 59, 0.12);
+}
+.hairline-l {
+  border-left: 1px solid rgba(30, 41, 59, 0.12);
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(30, 41, 59, 0.2);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(30, 41, 59, 0.35);
+}
+
+/* 多处横向滑动条用了 no-scrollbar，但此前没有定义，滚动条一直露在外面 */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── 移动端基础修正 ── */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+/* ── 字号下限（对所有视口生效）──
+   这里刻意写在任何 @layer 之外：未分层的规则优先级高于 Tailwind 的工具类层，
+   所以能覆盖 text-[10px] 这类任意值（全站曾有 2085 处）。
+   此前只有 ≤640 与 ≥1024 两段有覆盖，641–1023px 的笔电与分屏区间直接回落到
+   9–11px 原值——那是最常被人读到的窗口宽度，偏偏是唯一没被上调的一段。 */
+.text-\[8px\],
+.text-\[9px\]  { font-size: 12px; line-height: 1.5; }
+.text-\[10px\] { font-size: 12px; line-height: 1.5; }
+.text-\[11px\] { font-size: 13px; line-height: 1.55; }
+.text-\[12px\] { font-size: 13px; line-height: 1.55; }
+.text-\[13px\] { font-size: 14px; line-height: 1.55; }
+
+@media (max-width: 640px) {
+  /* 手机端同样守住 12px 下限，再往上放一档 */
+  .text-\[9px\]  { font-size: 12px; line-height: 1.5; }
+  .text-\[10px\] { font-size: 12.5px; line-height: 1.5; }
+  .text-\[11px\] { font-size: 13.5px; line-height: 1.55; }
+  .text-\[12px\] { font-size: 13.5px; line-height: 1.55; }
+  .text-xs  { font-size: 0.875rem; line-height: 1.5; }
+  .text-sm  { font-size: 1rem; line-height: 1.6; }
+
+  /* iOS Safari：字号 <16px 的输入框聚焦时会自动放大页面，统一拉到 16px */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /* 消除点按 300ms 延迟与双击缩放误触 */
+  button,
+  a,
+  [role='button'],
+  summary {
+    touch-action: manipulation;
+  }
+}
+
+/* ── 桌面端可读性：整体字号上调一档（手机端保持紧凑） ── */
+@media (min-width: 1024px) {
+  .text-\[9px\]  { font-size: 12px; line-height: 1.45; }
+  .text-\[10px\] { font-size: 13px; line-height: 1.45; }
+  .text-\[11px\] { font-size: 14px; line-height: 1.5; }
+  .text-\[12px\] { font-size: 14px; line-height: 1.5; }
+  .text-\[13px\] { font-size: 16px; line-height: 1.5; }
+  .text-\[15px\] { font-size: 17px; line-height: 1.55; }
+  .text-xs  { font-size: 0.9375rem; line-height: 1.5; }  /* 12 → 15px */
+  .text-sm  { font-size: 1.0625rem; line-height: 1.6; }  /* 14 → 17px */
+  .text-base { font-size: 1.125rem; line-height: 1.65; } /* 16 → 18px */
+  .text-lg  { font-size: 1.3125rem; line-height: 1.4; }  /* 21px */
+  .text-xl  { font-size: 1.5rem; line-height: 1.35; }    /* 24px */
+  .text-2xl { font-size: 1.75rem; line-height: 1.3; }    /* 28px */
+  .text-3xl { font-size: 2.125rem; line-height: 1.25; }  /* 34px */
+}

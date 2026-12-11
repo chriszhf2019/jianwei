@@ -1,0 +1,25 @@
+<view class="page">
+  <view class="eyebrow">GENWAY REMINDER</view>
+  <view class="title">复盘到期提醒</view>
+  <view class="copy">
+    到期时通过微信发送一次提醒。提醒不会重复轰炸，也不会自动修改你的决策判断。
+  </view>
+
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{message}}" class="message">{{message}}</view>
+
+  <button
+    wx:if="{{!subscribed && !error}}"
+    class="primary"
+    loading="{{busy}}"
+    disabled="{{busy || !handoff || !templateId}}"
+    bindtap="requestReminder"
+  >
+    开启到期提醒
+  </button>
+
+  <button wx:if="{{subscribed}}" class="secondary" bindtap="openSettings">
+    管理订阅消息
+  </button>
+  <button class="secondary" bindtap="goBack">返回见微</button>
+</view>

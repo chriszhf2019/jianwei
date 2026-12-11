@@ -1,0 +1,12 @@
+# 反虚假扫描 · 2026-11-24T12:17:49+08:00
+## 1. mock/fake/dummy/示例数据 命中（src）
+src/components/intelligence/IntelligenceHubView.tsx:521:          无法连接服务端 /api/snapshot。下方面板在无真实语料时会显示空态，不会填充示例数据。
+src/components/topics/TopicsView.tsx:269:          '固态电池在 -20℃ 极低温环境下的循环寿命衰减率测试数据',
+src/hooks/useSnapshot.ts:10: * - error：接口不可达（离线），调用方显示空态并提示，不使用示例数据。
+
+## 2. 新增页面中的硬编码计数（事件库/判断面板）
+
+## 3. 判断面板是否含用户评分字段
+src/types.ts:359:  score: number; // 模型隶属度 0-100，不是校准概率
+src/types.ts:788:    ratingLabel?: string;
+src/types.ts:789:    ratingValue?: number;

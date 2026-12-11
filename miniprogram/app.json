@@ -1,0 +1,17 @@
+{
+  "pages": [
+    "pages/webview/webview",
+    "pages/subscribe/subscribe"
+  ],
+  "window": {
+    "navigationBarTitleText": "见微 Genway",
+    "navigationBarBackgroundColor": "#1c1917",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f5f2eb",
+    "backgroundTextStyle": "dark",
+    "enablePullDownRefresh": false
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

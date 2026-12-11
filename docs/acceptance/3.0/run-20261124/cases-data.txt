@@ -1,0 +1,21 @@
+# 四个案例的数据侧核对 · 2026-11-24T12:17:52+08:00
+CASE_NV_events|162
+evt_svqhb5|英伟达董事会恢复黄仁勋总裁兼首席执行官职务，英伟达美股盘前涨幅最高达 30%|2|2|2
+evt_1qr8ek9|消息称美国证券交易委员会对英伟达潜在会计问题展开调查，股价较 10 月高点腰斩|2|2|2
+evt_73mbbr|美股大型科技股盘前涨跌不一，英伟达涨超2%|2|1|1
+evt_11y888v|Sam Altman on Nvidia without Jensen Huang: the industry will be &#8216;fine’|2|1|1
+evt_ooxsnc|Elon Musk and others rejoice as Jensen Huang is reinstated at Nvidia amid scandal|1|1|1
+CASE_FED_events|4
+evt_7nlipp|【钛晨报】事关国有资本布局优化，国资委提三条要求；资本市场辟谣平台：“国常会上有人表态不会再频繁救市了”系谣言；美联储理事沃勒：若不释放1月加息的信号，应在12月加息50个基点|2|2
+evt_1tgg0b7|CME“美联储观察”：美联储12月加息25个基点的概率为91.4%|1|1
+evt_5ae73v|法兴银行预计2027年美联储将再加息两次，每次25个基点|1|1
+evt_q29n99|摩根大通预计美联储将加息三次|1|1
+CASE_NEV_events|25
+evt_j2rxi7|国家统计局：10 月份我国工业机器人产量同比增长 26%，新能源汽车产量增长 17.1%|2|2
+evt_63f4cp|“车电融合”渐成主流，二线新能源动力电池企业崛起|1|1
+evt_2yawi|中设集团总包，7.5亿美元光伏电站项目落地非洲，央国企EPC不再只卖电站|1|1
+evt_7amvkt|锦浪科技5.44亿弃光投储，撕开光伏电站的旧账本，储能成为一切的答案？|1|1
+evt_1or2vg7|宁德时代旗下福鼎新能源科技公司增资至55亿，增幅约22%|1|1
+DISPUTED_contested_claims|0
+DISPUTED_events_with_contested|0
+DISPUTED_multi_source_events|29

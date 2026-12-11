@@ -1,0 +1,39 @@
+<view class="container">
+  <view class="hero">
+    <view class="brand h1">见微</view>
+    <view class="muted">移动端轻量客户端 · 对接同一后端</view>
+  </view>
+
+  <view class="card">
+    <view class="row">
+      <text class="label">登录状态</text>
+      <text class="value">{{userLabel}}</text>
+    </view>
+    <view class="row">
+      <text class="label">AI 通道</text>
+      <text class="value">{{aiLabel}}</text>
+    </view>
+    <view class="row">
+      <text class="label">服务</text>
+      <text class="value small">{{healthLabel}}</text>
+    </view>
+  </view>
+
+  <view class="actions section-gap">
+    <button class="btn btn-accent" wx:if="{{!loggedIn}}" bindtap="goLogin">登录</button>
+    <button class="btn btn-ghost" wx:else bindtap="logout">退出登录</button>
+    <button class="btn btn-ghost" bindtap="pingHealth" loading="{{pinging}}">重新检测健康</button>
+  </view>
+
+  <view class="card section-gap">
+    <view class="h2" style="margin-bottom: 12rpx;">完整功能 · Web 端</view>
+    <view class="muted" style="margin-bottom: 16rpx;">
+      小程序仅作情报展示。情报中心、专题档案、提交分析、我的关注、设置等完整功能请在浏览器使用。
+    </view>
+    <button class="btn btn-primary" bindtap="copyWebUrl">复制 Web 端地址</button>
+  </view>
+
+  <view class="muted footer">
+    小程序不依赖游客 Cookie；未登录时部分接口可能受服务端游客限额约束。完整情报中心 / 专题 / 管理台仍请使用 Web 端。
+  </view>
+</view>

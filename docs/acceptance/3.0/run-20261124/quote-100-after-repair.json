@@ -1,0 +1,327 @@
+{
+  "ok": true,
+  "startedAt": "2026-11-24T04:48:36.277Z",
+  "durationMs": 17484,
+  "event": null,
+  "limit": 100,
+  "concurrency": 5,
+  "requested": 100,
+  "urls": 100,
+  "quote_verified": 84,
+  "quote_not_found": 0,
+  "quote_too_short": 1,
+  "blocked": 15,
+  "updated": 100,
+  "matchRate": 1,
+  "failures": [
+    {
+      "id": "evd_1vvpq30",
+      "url": "https://36kr.com/newsflashes/4075090233938818?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_1uuyxl9",
+      "url": "https://36kr.com/newsflashes/4075097649386376?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_23i75t",
+      "url": "https://news.mit.edu/2026/putting-spotlight-ai-society-humanity-1117",
+      "status": "blocked",
+      "pageTextLength": 230,
+      "title": "Client Challenge",
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_13rs7vh",
+      "url": "https://36kr.com/newsflashes/4075087024362626?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_eqrroq",
+      "url": "https://36kr.com/newsflashes/4075048877151367?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_3ipw53",
+      "url": "https://36kr.com/newsflashes/4080260946875269?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_1545st8",
+      "url": "https://36kr.com/newsflashes/4078082302481282?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_4yxug6",
+      "url": "https://36kr.com/newsflashes/4075050141438854?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_82hyku",
+      "url": "https://36kr.com/newsflashes/4075066220123268?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_1jb3si1",
+      "url": "https://36kr.com/newsflashes/4083233229542528?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_f3mw16",
+      "url": "https://36kr.com/newsflashes/4080277011387528?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_rijjwl",
+      "url": "https://36kr.com/newsflashes/4073798959715464?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_2c85b5",
+      "url": "https://www.tmtpost.com/8210448.html",
+      "status": "quote_too_short",
+      "pageTextLength": 6718,
+      "title": "34岁的沪上金融精英，困在AI的恋爱中-钛媒体官方网站"
+    },
+    {
+      "id": "evd_1xdbujy",
+      "url": "https://36kr.com/newsflashes/4080209429058693?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_6hd19r",
+      "url": "https://36kr.com/newsflashes/4073806532367232?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    },
+    {
+      "id": "evd_10w67gv",
+      "url": "https://36kr.com/newsflashes/4075076172240009?f=rss",
+      "status": "blocked",
+      "pageTextLength": 0,
+      "title": null,
+      "reason": "quote_not_found"
+    }
+  ],
+  "samples": [
+    {
+      "id": "evd_1vvpq30",
+      "status": "blocked",
+      "quote": "36氪获悉，中汽工程消息，近日，中汽工程成功中标安徽通域航空科技有限公司通域民用航空旋翼机数智化产线建设项目，全面负责该民用旋翼机整机数智化产线的集成建设。",
+      "url": "https://36kr.com/newsflashes/4075090233938818?f=rss"
+    },
+    {
+      "id": "evd_t11ny3",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 17 日消息，网络安全与自动化巨头 Infoblox 已确认发生一起网络安全事件。黑客通过该公司的一家技术供应商，未经授权访问了部分公司信息",
+      "url": "https://www.ithome.com/1/028/256.htm"
+    },
+    {
+      "id": "evd_13zupfb",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 24 日消息，在接受 Peter Yang 采访时，微软高管查尔斯 · 拉曼纳（Charles Lamanna）表示，AI 正在重塑软件工程",
+      "url": "https://www.ithome.com/1/031/316.htm"
+    },
+    {
+      "id": "evd_1ijc57q",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 17 日消息，据台媒《经济日报》今天（17 日）晚间报道，鸿海宣布与索尼半导体解决方案公司签署协议，拟以 72.4 亿日元 （IT之家注：现",
+      "url": "https://www.ithome.com/1/028/459.htm"
+    },
+    {
+      "id": "evd_8zxgu0",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 19 日消息，八位堂 (8BitDo) 现已公布 GC 蓝牙游戏手柄。该产品 设计灵感源于 GameCube 控制器 ，延续了原版的 ABX",
+      "url": "https://www.ithome.com/1/029/196.htm"
+    },
+    {
+      "id": "evd_lgvf6w",
+      "status": "quote_verified",
+      "quote": "Tools that speed up reports and routine service cut the cost of both buying outs",
+      "url": "https://www.tmtpost.com/8206824.html"
+    },
+    {
+      "id": "evd_oehzui",
+      "status": "quote_verified",
+      "quote": "北汽与新紫光布局千TOPS芯片，探索舱驾融合，算力如何转化为量产竞争力？",
+      "url": "https://www.tmtpost.com/8210564.html"
+    },
+    {
+      "id": "evd_17bygz9",
+      "status": "quote_verified",
+      "quote": "对于泰国开发商，未来几年最考验经营能力的，或许是能否让今天建成的房子，匹配三年后的外国购买力。",
+      "url": "https://www.tmtpost.com/8215602.html"
+    },
+    {
+      "id": "evd_xbfud5",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 20 日消息，柏林工业大学研究团队公布 Hello Again 硬件安全研究， 指出攻击者若能拆开电脑并接触主板闪存与处理器之间的通信链路，",
+      "url": "https://www.ithome.com/1/029/789.htm"
+    },
+    {
+      "id": "evd_th97sg",
+      "status": "quote_verified",
+      "quote": "林俊旸新公司语用科技完成新一轮融资，估值达到50亿美元",
+      "url": "https://www.tmtpost.com/8213927.html"
+    },
+    {
+      "id": "evd_18ybj3",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 17 日消息，在 SpaceX 首次用发射塔机械臂“筷子”成功接回星舰上面级后，全球首富埃隆 · 马斯克（Elon Musk）昨日（11 月",
+      "url": "https://www.ithome.com/1/028/257.htm"
+    },
+    {
+      "id": "evd_v7u0zl",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 15 日消息，宝马 iX4 已经在匈牙利德布勒森工厂正式投产，将于 2027 年 3 月上市。这是宝马在该工厂生产的第二款新世代（Neue ",
+      "url": "https://www.ithome.com/1/027/398.htm"
+    },
+    {
+      "id": "evd_1axxbeg",
+      "status": "quote_verified",
+      "quote": "数据中心抢购稳定电力，重画美国气电定价与电网调峰；国内东数西算调峰账本同步重算，订单兑现待观察。",
+      "url": "https://www.tmtpost.com/8213639.html"
+    },
+    {
+      "id": "evd_zowvkb",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 24 日消息，Lexar（雷克沙）近日宣布即将通过苹果授权专营店等渠道销售全球最薄移动固态硬盘 Muse。该型号 512GB 容量版本的国行",
+      "url": "https://www.ithome.com/1/031/303.htm"
+    },
+    {
+      "id": "evd_611arx",
+      "status": "quote_verified",
+      "quote": "征祥医药前后进行了9轮融资，合计募资9.42亿元，但在C轮、D轮融资当日，增资入股与老股转让价格出现明显背离，特别是D轮两组交易单价差距接近一倍，这一点也成为本",
+      "url": "https://www.tmtpost.com/8209803.html"
+    },
+    {
+      "id": "evd_1uuyxl9",
+      "status": "blocked",
+      "quote": "盘后数据显示，11月18日龙虎榜中，共43只个股出现了机构的身影，有22只股票呈现机构净买入，21只股票呈现机构净卖出。当天机构净买入前三的股票分别是沪电股份、",
+      "url": "https://36kr.com/newsflashes/4075097649386376?f=rss"
+    },
+    {
+      "id": "evd_zxup0x",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 17 日消息，长鑫科技高管今天（17 日）在 2026 年第三季度业绩说明会上介绍，目前公司车载内存产品已稳步演进至 LPDDR5X，并正加",
+      "url": "https://www.ithome.com/1/028/457.htm"
+    },
+    {
+      "id": "evd_daieds",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 20 日消息，据科创板日报今日报道，美光科技总裁兼首席技术与产品官 Scott DeBoer 在接受采访时表示，存储芯片的供需在很长一段时间",
+      "url": "https://www.ithome.com/1/029/786.htm"
+    },
+    {
+      "id": "evd_lrhtrh",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 17 日消息，奕境汽车宣布旗下奕境 X9 纯电版将于 11 月 27 日上市，该车将搭载超带宽千伏平台，号称“充电更快更从容”。 IT之家此",
+      "url": "https://www.ithome.com/1/028/258.htm"
+    },
+    {
+      "id": "evd_mlzpob",
+      "status": "quote_verified",
+      "quote": "数据中心之争已从芯片竞赛变成电力、选票与现金流的三重考验，而这场竞争才刚刚开始。",
+      "url": "https://www.tmtpost.com/8205675.html"
+    },
+    {
+      "id": "evd_13t0ufs",
+      "status": "quote_verified",
+      "quote": "新机卖不动，二手生意却越来越好做了。",
+      "url": "https://www.tmtpost.com/8208338.html"
+    },
+    {
+      "id": "evd_23i75t",
+      "status": "blocked",
+      "quote": "Supported by the MIT Human Insight Collaborative, scholars are exploring how AI ",
+      "url": "https://news.mit.edu/2026/putting-spotlight-ai-society-humanity-1117"
+    },
+    {
+      "id": "evd_13rs7vh",
+      "status": "blocked",
+      "quote": "36氪获悉，锐捷网络公告，公司拟作为有限合伙人以自有资金1.24亿元，与福建省电子信息产业股权投资管理有限公司、福建省国资海丝投资有限公司、平潭发展基金合伙企业",
+      "url": "https://36kr.com/newsflashes/4075087024362626?f=rss"
+    },
+    {
+      "id": "evd_wzfi3u",
+      "status": "quote_verified",
+      "quote": "Three months since introducing its product, AI cybersecurity startup Corba has r",
+      "url": "https://techcrunch.com/2026/11/16/cybersecurity-ai-startup-corma-reaches-1b-valuation-in-about-3-months/"
+    },
+    {
+      "id": "evd_l3g5j",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 19 日消息，谷歌昨日（11 月 18 日）发布公告，宣布 Google Play 全新“自适应应用质量标准”，将折叠屏和大屏体验从“加分项",
+      "url": "https://www.ithome.com/1/029/194.htm"
+    },
+    {
+      "id": "evd_xshjkz",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 18 日消息，英伟达今日发布 2027 财年（2026 年 1 月 26 日～2027 年 1 月 31 日）前三季度（2026 年 1 月",
+      "url": "https://www.ithome.com/1/028/575.htm"
+    },
+    {
+      "id": "evd_18eywl4",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 23 日消息，长城汽车旗下全新中型轿车欧拉 7 已上市，新车共推出 5 款配置车型，官方指导价为 11.98 万 —16.98 万元，叠加 ",
+      "url": "https://www.ithome.com/1/031/141.htm"
+    },
+    {
+      "id": "evd_1p9w3gk",
+      "status": "quote_verified",
+      "quote": "母猪少了10%，市场上的肉却更多了。",
+      "url": "https://www.tmtpost.com/8206431.html"
+    },
+    {
+      "id": "evd_fv0mfe",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 18 日消息，AOC 今日在官网上线了 CU36U4Z 显示器。该型号与其姊妹品牌飞利浦的 Evnia 36M4C5500P/69 采用同一",
+      "url": "https://www.ithome.com/1/029/076.htm"
+    },
+    {
+      "id": "evd_3lbp6g",
+      "status": "quote_verified",
+      "quote": "IT之家 11 月 22 日消息，张雪机车创始人张雪在珠海“张雪机车 · 京东 WSBK 嘉年华”现场受访时透露，计划于明年（2027 年）推出针对外卖骑手设计",
+      "url": "https://www.ithome.com/1/030/604.htm"
+    }
+  ]
+}

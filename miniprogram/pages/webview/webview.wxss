@@ -1,0 +1,74 @@
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  min-height: 80vh;
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96rpx;
+  height: 96rpx;
+  margin-bottom: 28rpx;
+  border: 2rpx solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: "Songti SC", "Source Han Serif SC", "Noto Serif SC", serif;
+  font-size: 46rpx;
+  font-weight: 700;
+}
+
+.empty-title {
+  margin-top: 24rpx;
+  font-size: 34rpx;
+  font-weight: 650;
+}
+
+.empty-copy {
+  margin: 16rpx 0 0;
+  max-width: 540rpx;
+  line-height: 1.65;
+}
+
+.loading-track {
+  width: 220rpx;
+  height: 4rpx;
+  margin-top: 36rpx;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.loading-fill {
+  width: 42%;
+  height: 100%;
+  background: var(--accent);
+  animation: loading-slide 1.15s ease-in-out infinite alternate;
+}
+
+.actions {
+  display: flex;
+  gap: 20rpx;
+  width: 100%;
+  max-width: 560rpx;
+  margin-top: 36rpx;
+}
+
+.action {
+  flex: 1;
+  min-width: 0;
+}
+
+@keyframes loading-slide {
+  from {
+    transform: translateX(-35%);
+  }
+
+  to {
+    transform: translateX(145%);
+  }
+}

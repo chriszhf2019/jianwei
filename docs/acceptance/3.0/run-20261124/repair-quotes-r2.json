@@ -1,0 +1,22 @@
+{
+  "apply": true,
+  "results": [
+    {
+      "id": "evd_wrjd3u",
+      "newId": "evd_qr_7c1869509244",
+      "ok": true,
+      "layer": "paragraph",
+      "oldQuote": "Anthropic has reportedly priced its long-awaited IPO at $83 per share, above its initial range of $70 to $78",
+      "newQuote": "Anthropic has priced its long-awaited IPO at $83 per share, above its initial range of $70 to $78, signalling strong investor appetite ..."
+    },
+    {
+      "id": "evd_whjrev",
+      "newId": "evd_qr_d3bd466146c4",
+      "ok": true,
+      "layer": "paragraph",
+      "oldQuote": "Anthropic is reportedly valued at $1.5 trillion on a fully diluted basis",
+      "newQuote": "At the IPO price, Anthropic is valued at roughly $1.5 trillion on a fully diluted basis, a significant increase from the $965 billion the company reached in May when it raised $65 billion in its last private market round"
+    }
+  ],
+  "note": "TechCrunch 同篇报道的两条模型改写句；旧行 superseded_by 保留，写入 evidence_revisions"
+}

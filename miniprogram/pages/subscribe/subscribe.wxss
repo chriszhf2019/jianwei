@@ -1,0 +1,64 @@
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 56rpx 40rpx;
+  background: #faf8f5;
+  color: #1c1917;
+}
+
+.eyebrow {
+  color: #a8a29e;
+  font-size: 20rpx;
+  letter-spacing: 3rpx;
+}
+
+.title {
+  margin-top: 16rpx;
+  font-size: 52rpx;
+  font-weight: 800;
+}
+
+.copy {
+  margin-top: 24rpx;
+  color: #57534e;
+  font-size: 28rpx;
+  line-height: 1.7;
+}
+
+.primary,
+.secondary {
+  margin-top: 32rpx;
+  border-radius: 14rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.primary {
+  background: #1c1917;
+  color: #fff;
+}
+
+.secondary {
+  background: #fff;
+  border: 1rpx solid #d6d3d1;
+  color: #44403c;
+}
+
+.message,
+.error {
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.message {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.error {
+  background: #fef2f2;
+  color: #991b1b;
+}

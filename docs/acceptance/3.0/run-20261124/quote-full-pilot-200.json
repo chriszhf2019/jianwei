@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "source": "从核验前后落库状态差集复算（--limit=200 --concurrency=8，另含此前冒烟 5 条）",
+  "requested": 205,
+  "urls": 205,
+  "quote_verified": 136,
+  "quote_not_found": 19,
+  "quote_too_short": 14,
+  "blocked": 36,
+  "matchRate": 0.8774,
+  "before": {
+    "quote_verified": 239,
+    "quote_not_found": 0,
+    "quote_too_short": 7,
+    "blocked": 54,
+    "linked": 2710
+  },
+  "after": {
+    "quote_verified": 375,
+    "quote_not_found": 19,
+    "quote_too_short": 21,
+    "blocked": 90,
+    "linked": 2505
+  }
+}

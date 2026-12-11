@@ -1,0 +1,22 @@
+<web-view
+  wx:if="{{url}}"
+  src="{{url}}"
+  bindload="onWebLoad"
+  binderror="onWebError"
+  bindmessage="onMessage"
+/>
+
+<view wx:else class="container empty-state">
+  <view class="brand-mark" aria-hidden="true">微</view>
+  <view class="brand h1">见微 Genway</view>
+  <view class="empty-title">{{error ? '暂时无法打开见微' : '正在打开见微'}}</view>
+  <view class="muted empty-copy" wx:if="{{error}}">{{error}}</view>
+  <view class="muted empty-copy" wx:else>正在连接新闻工作台，请稍候。</view>
+  <view class="loading-track" wx:if="{{!error}}" aria-hidden="true">
+    <view class="loading-fill"></view>
+  </view>
+  <view class="actions" wx:if="{{error}}">
+    <button class="btn btn-primary action" bindtap="retry">重新加载</button>
+    <button class="btn btn-ghost action" bindtap="copyUrl">复制地址</button>
+  </view>
+</view>

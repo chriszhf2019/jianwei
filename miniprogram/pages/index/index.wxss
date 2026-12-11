@@ -1,0 +1,177 @@
+.hero {
+  margin-bottom: 28rpx;
+  padding-bottom: 24rpx;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.hero-sub {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+}
+
+.search-row {
+  display: flex;
+  gap: 16rpx;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+
+.search-input {
+  flex: 1;
+  background: var(--paper-raised);
+  border: 2rpx solid var(--line);
+  border-radius: 8rpx;
+  padding: 18rpx 22rpx;
+  font-size: 28rpx;
+  min-height: 72rpx;
+  box-sizing: border-box;
+}
+
+.search-btn {
+  height: 72rpx;
+  padding: 0 28rpx;
+  font-size: 26rpx;
+  flex-shrink: 0;
+}
+
+.stats {
+  margin-bottom: 20rpx;
+}
+
+.article {
+  background: var(--paper-raised);
+  border-top: 2rpx solid var(--line);
+  padding: 28rpx 8rpx 32rpx;
+}
+
+.article:last-child {
+  border-bottom: 2rpx solid var(--line);
+}
+
+.article-title {
+  font-size: 34rpx;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ink);
+  margin-bottom: 12rpx;
+}
+
+.article-teaser {
+  font-size: 26rpx;
+  color: var(--ink-soft);
+  margin-bottom: 12rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.article-meta {
+  margin-bottom: 8rpx;
+}
+
+.tag-row {
+  margin-top: 4rpx;
+}
+
+/* 今日概览卡片 */
+.card {
+  background: var(--paper-raised);
+  border: 2rpx solid var(--line);
+  border-radius: 8rpx;
+  padding: 24rpx;
+}
+
+.overview {
+  margin-bottom: 28rpx;
+}
+
+.overview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding-bottom: 20rpx;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.overview-title {
+  flex: 1;
+}
+
+.overview-title .h2 {
+  margin-bottom: 6rpx;
+}
+
+.overview-toggle {
+  font-size: 24rpx;
+  flex-shrink: 0;
+  padding-top: 8rpx;
+}
+
+.overview-section {
+  margin-top: 24rpx;
+}
+
+.overview-label {
+  font-size: 22rpx;
+  margin-bottom: 14rpx;
+  letter-spacing: 0.04em;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 12rpx;
+}
+
+.bar-name {
+  width: 120rpx;
+  font-size: 26rpx;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+.bar-track {
+  flex: 1;
+  height: 16rpx;
+  background: #e7e5e4;
+  border-radius: 4rpx;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--ink);
+  border-radius: 4rpx;
+  min-width: 4rpx;
+}
+
+.bar-count {
+  width: 56rpx;
+  text-align: right;
+  font-size: 24rpx;
+  flex-shrink: 0;
+}
+
+.region-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10rpx 0;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.region-row:last-child {
+  border-bottom: none;
+}
+
+.region-name {
+  font-size: 26rpx;
+  color: var(--ink-soft);
+}
+
+.region-weight {
+  font-size: 24rpx;
+}

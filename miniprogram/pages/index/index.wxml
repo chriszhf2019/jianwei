@@ -1,0 +1,94 @@
+<view class="container">
+  <view class="hero">
+    <view class="brand h1">见微</view>
+    <view class="muted hero-sub">于细微处，读懂新闻背后</view>
+  </view>
+
+  <view wx:if="{{!baseUrl}}" class="notice warn">
+    尚未配置 API 基址。请到「我的」填写已部署的 HTTPS 服务地址，并在微信后台配置 request 合法域名。
+  </view>
+
+  <view wx:elif="{{statusText}}" class="notice">{{statusText}}</view>
+
+  <view class="search-row">
+    <input
+      class="search-input"
+      placeholder="搜索标题 / 摘要"
+      value="{{query}}"
+      confirm-type="search"
+      bindinput="onQueryInput"
+      bindconfirm="onSearch"
+    />
+    <button class="btn btn-primary search-btn" bindtap="onSearch" loading="{{loading}}">搜索</button>
+  </view>
+
+  <view wx:if="{{overview}}" class="overview card">
+    <view class="overview-header" bindtap="toggleOverview">
+      <view class="overview-title">
+        <view class="h2">今日概览</view>
+        <view class="muted small">{{overview.corpusSize}} 篇 · {{overview.corpus}}{{overview.demo ? ' · 演示' : ''}}</view>
+      </view>
+      <view class="overview-toggle muted">{{overviewCollapsed ? '展开' : '收起'}}</view>
+    </view>
+
+    <block wx:if="{{!overviewCollapsed}}">
+      <view wx:if="{{overview.categoryRows.length}}" class="overview-section">
+        <view class="overview-label muted">分类分布</view>
+        <view class="bar-row" wx:for="{{overview.categoryRows}}" wx:key="name">
+          <view class="bar-name">{{item.name}}</view>
+          <view class="bar-track">
+            <view class="bar-fill" style="width: {{overview.maxCat ? (item.count * 100 / overview.maxCat) : 0}}%"></view>
+          </view>
+          <view class="bar-count muted">{{item.count}}</view>
+        </view>
+      </view>
+
+      <view wx:if="{{overview.topTags.length}}" class="overview-section">
+        <view class="overview-label muted">热门标签</view>
+        <view class="tag-row">
+          <text class="tag" wx:for="{{overview.topTags}}" wx:key="tag">{{item.tag}} · {{item.count}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{overview.topRegions.length}}" class="overview-section">
+        <view class="overview-label muted">地区提及</view>
+        <view class="region-row" wx:for="{{overview.topRegions}}" wx:key="region">
+          <view class="region-name">{{item.region}}</view>
+          <view class="region-weight muted">{{item.weight}}</view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <view wx:if="{{loading && !articles.length}}" class="empty">加载中…</view>
+
+  <view wx:elif="{{!loading && !articles.length}}" class="empty">
+    <view class="h2" style="margin-bottom: 12rpx;">暂无语料</view>
+    <view class="muted">服务端无 RSS / 提交数据时显示空态，不会注入假新闻。</view>
+  </view>
+
+  <block wx:else>
+    <view
+      class="article"
+      wx:for="{{articles}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      bindtap="openDetail"
+    >
+      <view class="article-title">{{item.title}}</view>
+      <view class="article-teaser" wx:if="{{item._teaser}}">{{item._teaser}}</view>
+      <view class="article-meta muted">{{item._meta}}</view>
+      <view class="tag-row" wx:if="{{item.tags && item.tags.length}}">
+        <text class="tag" wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this">{{tag}}</text>
+      </view>
+      <view class="tag" wx:if="{{item.isExternal}}">外部信源 · 可深读补全</view>
+    </view>
+
+    <button
+      wx:if="{{hasMore}}"
+      class="btn btn-ghost section-gap"
+      bindtap="loadMore"
+      loading="{{loadingMore}}"
+    >加载更多</button>
+  </block>
+</view>

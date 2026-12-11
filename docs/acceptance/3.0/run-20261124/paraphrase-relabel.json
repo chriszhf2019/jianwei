@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "dryRun": false,
+  "scanned": 2635,
+  "paraphrase": 2620,
+  "events": 2560,
+  "updated": 2620,
+  "note": "引句与入库摘要规范化后完全一致；只改 verification/note"
+}
