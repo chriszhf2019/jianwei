@@ -7914,8 +7914,9 @@ test('单源入库配额：按新鲜度裁剪，不限模式与缺时间戳都�
 
 // ── 预测账本合并（服务端真源）────────────────────────────────────────────
 import { mergePredictionLedger, ledgerIssueSummary } from '../src/shared/predictionLedger';
+import type { PredictionContract } from '../src/types';
 
-const baseContract = (over = {}) => ({
+const baseContract = (over: Record<string, unknown> = {}): PredictionContract => ({
   id: 'c-1',
   articleId: 'a-1',
   articleTitle: '标题',
@@ -7923,8 +7924,8 @@ const baseContract = (over = {}) => ({
   question: '明年一季度毛利率能否回升？',
   createdAt: '2026-12-01T00:00:00.000Z',
   targetVerificationDate: '2027-04-30',
-  userPred: { direction: 'positive', directionText: '会', confidence: 0.6, premises: [], falsifiableIndicator: '' },
-  aiPred: { modelName: 'deepseek', direction: 'negative', directionText: '不会', confidence: 0.5, verdict: '' },
+  userPred: { direction: 'positive' as const, directionText: '会', confidence: 0.6, premises: [], falsifiableIndicator: '' },
+  aiPred: { modelName: 'deepseek', direction: 'negative' as const, directionText: '不会', confidence: 0.5, verdict: '' },
   gapSummary: '',
   status: 'pending',
   ...over,
