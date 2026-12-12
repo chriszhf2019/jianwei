@@ -9,6 +9,7 @@
 export interface CorpusQuality {
   available: boolean;
   reason?: string;
+  /** 库内归档条目数（含已移出可见视图的历史条目） */
   articles: number;
   events: number;
   claims: number;
@@ -25,14 +26,37 @@ export interface CorpusQuality {
   /** 走完「预测 → 复盘」的判断条数 */
   loopClosedCount: number;
   openContracts: number;
+  /** 以下四项统计口径 = 近 windowDays 天（用户实际能看到的窗口） */
+  windowDays: number;
+  windowArticles: number;
   distinctSources: number;
   topSource: string | null;
   topSourceShare: number | null;
-  /** 赫芬达尔指数：0–1，越高越被单一信源垄断 */
+  /** 赫芬达尔指数：0–1，越高越被单一信源垄断（同为近 windowDays 天口径） */
   sourceHhi: number | null;
+  /** 归档全库口径，仅作对照展示：存量清了多少，一眼能比出来 */
+  archiveDistinctSources: number;
+  archiveTopSource: string | null;
+  archiveTopSourceShare: number | null;
   recentArticles7d: number;
   measuredAt: string;
 }
+
+/**
+ * 信源配比按「近 N 天」统计，而不是按全库归档统计。
+ *
+ * 原因：库里留存的是历史归档，界面实际只服务近期窗口（pruneExternalCorpus 会把
+ * 超龄外部条目移出可见视图，persistArticlesToDatabase 又刻意不删库内归档行）。
+ * 用全库占比判偏食会给出一个纸面合格、首页仍然是单一来源刷屏的结论——
+ * 2026-12-12 实测：全库最大来源 23.1%，近 7 天 55.4%，同一个面板自相矛盾。
+ *
+ * 为什么是 14 天而不是应用的可见上限 45 天（FEED_CLEANUP_MAX_AGE_DAYS）：
+ * 窗口越宽，头部信源的历史积压越被长尾稀释，判定越容易通过。同一份库实测
+ * 7 天 59.6% / 14 天 41.1% / 30 天 32.5% / 45 天 28.7%（均只按每源 400 条清理后），
+ * 取 45 天等于「不改任何东西也算达标」，那是给指标放水。14 天大致是回访用户
+ * 能刷到的内容跨度，且仍然要求真的删除，所以取它。
+ */
+export const QUALITY_WINDOW_DAYS = 14;
 
 export const QUALITY_THRESHOLDS = {
   /** 逐字核验通过的证据占比下限 */
@@ -96,7 +120,11 @@ export function qualityVerdicts(quality: CorpusQuality | null | undefined): Qual
       key: 'diversity',
       label: '信源不偏食',
       ok: (quality.topSourceShare ?? 1) <= t.topSourceShare && quality.distinctSources >= 5,
-      detail: `最大来源 ${quality.topSource || '—'} 占 ${formatShare(quality.topSourceShare)}（目标 ≤${t.topSourceShare * 100}%） · 共 ${quality.distinctSources} 个信源`,
+      detail: `近 ${quality.windowDays} 天 ${quality.windowArticles} 篇中，最大来源 ${
+        quality.topSource || '—'
+      } 占 ${formatShare(quality.topSourceShare)}（目标 ≤${t.topSourceShare * 100}%） · ${
+        quality.distinctSources
+      } 个信源 · 全库归档 ${formatShare(quality.archiveTopSourceShare)}`,
     },
   ];
 }

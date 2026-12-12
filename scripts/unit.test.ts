@@ -7865,7 +7865,9 @@ test('质量体检：数据不足时不伪装成达标', () => {
     available: true, measuredAt: 'x', articles: 100, events: 90, claims: 200, evidence: 480,
     quoteVerified: 300, quoteUnverified: 180, verifiedEvidenceShare: 0.625, aiClaims: 160,
     aiClaimShare: 0.8, evidencePerClaim: 2.4, loopClosedCount: 3, openContracts: 5,
-    distinctSources: 12, topSource: 'SEC', topSourceShare: 0.22, sourceHhi: 0.06, recentArticles7d: 80,
+    windowDays: 14, windowArticles: 80, distinctSources: 12, topSource: 'SEC', topSourceShare: 0.22,
+    sourceHhi: 0.06, archiveDistinctSources: 14, archiveTopSource: 'SEC', archiveTopSourceShare: 0.19,
+    recentArticles7d: 80,
   });
   assert.equal(good.filter((item) => item.ok).length, 4);
 
@@ -7874,9 +7876,29 @@ test('质量体检：数据不足时不伪装成达标', () => {
     available: true, measuredAt: 'x', articles: 6590, events: 4083, claims: 4131, evidence: 4131,
     quoteVerified: 4, quoteUnverified: 4127, verifiedEvidenceShare: 4 / 4131, aiClaims: 0,
     aiClaimShare: 0, evidencePerClaim: 1, loopClosedCount: 0, openContracts: 0,
-    distinctSources: 12, topSource: 'ithome.com', topSourceShare: 0.81, sourceHhi: 0.66, recentArticles7d: 3476,
+    windowDays: 14, windowArticles: 3061, distinctSources: 12, topSource: 'ithome.com', topSourceShare: 0.81,
+    sourceHhi: 0.66, archiveDistinctSources: 13, archiveTopSource: 'ithome.com', archiveTopSourceShare: 0.805,
+    recentArticles7d: 3476,
   });
   assert.equal(thin.filter((item) => item.ok).length, 0, '四条承诺一条都没兑现时不应出现绿色');
+});
+
+test('偏食判定按新近窗口，不被归档均值洗白', () => {
+  // 2026-12-12 实测到的形态：清完历史积压后归档口径 23.1%，但近 14 天仍 38.7% 单一来源。
+  // 判定必须跟用户实际看到的窗口走，否则面板会给出一个首页仍在刷屏的绿色勾。
+  const skewed = qualityVerdicts({
+    available: true, measuredAt: 'x', articles: 1735, events: 4146, claims: 4195, evidence: 1302,
+    quoteVerified: 0, quoteUnverified: 1302, verifiedEvidenceShare: 0, aiClaims: 0,
+    aiClaimShare: 0, evidencePerClaim: 0.31, loopClosedCount: 0, openContracts: 0,
+    windowDays: 14, windowArticles: 1033, distinctSources: 17, topSource: 'ithome.com', topSourceShare: 0.387,
+    sourceHhi: 0.267, archiveDistinctSources: 18, archiveTopSource: 'arxiv.org', archiveTopSourceShare: 0.231,
+    recentArticles7d: 1331,
+  });
+  const diversity = skewed.find((item) => item.key === 'diversity')!;
+  assert.equal(diversity.ok, false, '归档口径合格但窗口偏食时不能判达标');
+  assert.match(diversity.detail, /近 14 天 1033 篇/);
+  assert.match(diversity.detail, /ithome\.com 占 38\.7%/);
+  assert.match(diversity.detail, /全库归档 23\.1%/, '归档数字要同时可见，不能只报一个口径');
 });
 
 test('占比格式化不吞掉无数据', () => {

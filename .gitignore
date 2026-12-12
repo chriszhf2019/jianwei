@@ -25,3 +25,4 @@ dist.local-*/
 output/
 audit-screens/
 *.png.bak
+data/archives/

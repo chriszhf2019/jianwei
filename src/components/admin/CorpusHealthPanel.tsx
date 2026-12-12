@@ -88,10 +88,11 @@ export function CorpusHealthPanel(props: {
         </div>
         <div className="text-base font-serif font-black text-stone-900 font-mono">
           {status?.corpus?.corpusSize ?? corpusArticles.length}{' '}
-          <span className="text-xs font-normal text-stone-500">篇（全库）</span>
+          <span className="text-xs font-normal text-stone-500">篇（界面可见）</span>
         </div>
         <div className="text-[10px] text-stone-500 font-mono">
-          本页抽样 {corpusArticles.length} 篇 · 抽样内见 {sourceDistribution.length} 个来源名（≠ 订阅源数 {feedList.length}）
+          库内归档 {status?.corpus?.quality?.articles ?? '—'} 篇（含已移出新近窗口的历史条目）· 本页抽样{' '}
+          {corpusArticles.length} 篇 · 抽样内见 {sourceDistribution.length} 个来源名（≠ 订阅源数 {feedList.length}）
         </div>
       </div>
 
@@ -182,8 +183,9 @@ export function CorpusHealthPanel(props: {
           </div>
           {quality?.available ? (
             <div className="text-xs text-stone-400 font-mono">
-              全库 {quality.articles} 篇 · 事件 {quality.events} · 主张 {quality.claims} · 证据 {quality.evidence}
-              · 近 7 天入库 {quality.recentArticles7d} · 体检时间 {quality.measuredAt.slice(0, 16).replace('T', ' ')}
+              库内归档 {quality.articles} 篇 · 近 {quality.windowDays} 天窗口 {quality.windowArticles} 篇（偏食判定按此口径）
+              · 事件 {quality.events} · 主张 {quality.claims} · 证据 {quality.evidence} · 体检时间{' '}
+              {quality.measuredAt.slice(0, 16).replace('T', ' ')}
             </div>
           ) : (
             <div className="text-xs text-stone-400 font-mono">体检不可用：{quality?.reason || '状态尚未返回'}</div>
@@ -199,8 +201,8 @@ export function CorpusHealthPanel(props: {
           <BarChart3 className="w-4 h-4 text-[#0284C7]" />
           <span>各源语料数量分布与占比 (%)</span>
         </h3>
-        <span className="text-[10px] font-mono text-stone-400">
-          全量语料样本来源透视
+        <span className="text-[10px] font-mono font-bold text-stone-800 border border-stone-300 rounded px-1.5 py-0.5">
+          仅最近 {corpusArticles.length} 篇抽样 · 非全库
         </span>
       </div>
 
