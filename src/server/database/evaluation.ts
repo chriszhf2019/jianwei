@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 
 export function recordEvaluationAnnotation(input: {
   task: string;
@@ -43,7 +43,7 @@ export function listEvaluationAnnotations(task: string): Array<{
   updatedAt: string;
   payload?: unknown;
 }> {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     return (db.prepare(`
@@ -107,7 +107,7 @@ export function listEvaluationAdjudications(task: string): Array<{
   notes?: string;
   updatedAt: string;
 }> {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     return (db.prepare(`
@@ -241,7 +241,7 @@ export function listEvaluationGoldSets(task?: string): Array<{
   dataHash: string;
   createdAt: string;
 }> {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     const rows = task
@@ -269,7 +269,7 @@ export function listEvaluationGoldSets(task?: string): Array<{
 }
 
 export function loadEvaluationGoldSet(task: string, version: string): any | null {
-  if (!fs.existsSync(DB_FILE)) return null;
+  if (!fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const row = db.prepare(`

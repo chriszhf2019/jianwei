@@ -1,4 +1,5 @@
 import { apiFetch } from './apiClient';
+import type { EvidenceTier } from '../shared/judgmentVocabulary';
 
 /** 事件结局双人盲评的服务端接口。盲态由服务端保证：满两条判定前不下发任何结论。 */
 
@@ -19,7 +20,7 @@ export interface EventOutcomeGroupView {
   sealed: boolean;
   status: 'pending' | 'agreed' | 'disputed';
   consensus?: OutcomeVerdictValue;
-  grade?: 'strong' | 'medium' | 'weak';
+  grade?: EvidenceTier;
   snapshotTiming?: 'follow' | 'label';
   caliberVersion?: string;
   reviews: EventOutcomeReviewView[];
@@ -32,7 +33,7 @@ export interface EventOutcomeReviewDraft {
   title?: string;
   basis?: string;
   sourceUrl?: string;
-  grade?: 'strong' | 'medium' | 'weak';
+  grade?: EvidenceTier;
   snapshotTiming?: 'follow' | 'label';
   caliberVersion?: string;
 }

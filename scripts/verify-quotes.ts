@@ -6,7 +6,11 @@ import {
   type VerificationOutcome,
   type VerificationRow,
 } from "../src/server/quoteVerification";
-import { saveEvidenceVerification } from "../src/server/database/evidenceVerification";
+import {
+  VERIFIABLE_STATUSES,
+  archiveInspection,
+  saveEvidenceVerification,
+} from "../src/server/database/evidenceVerification";
 
 /**
  * 逐字引文核验（3.0 验收 5.2.2 / A-EVD）。
@@ -51,7 +55,9 @@ async function main(): Promise<void> {
   const started = Date.now();
 
   const db = openDatabase();
-  const statuses = STATUS.length ? STATUS : ["linked", "unverified"];
+  // 默认状态集合取自服务端同一份常量，不再在脚本里各写一遍
+  // （此前这里漏了 paraphrase，与调度器的选择器一起把证据环锁死）
+  const statuses = STATUS.length ? STATUS : VERIFIABLE_STATUSES;
   const where = [
     "active = 1",
     "quote IS NOT NULL",
@@ -68,7 +74,7 @@ async function main(): Promise<void> {
   if (!ALL) params.push(LIMIT);
   const rows = db
     .prepare(
-      `SELECT id, event_id, source_url, quote, article_id
+      `SELECT id, event_id, source_url, quote, article_id, verification AS prior_status
        FROM evidence
        WHERE ${where.join(" AND ")}
        ORDER BY event_id ASC, id ASC${limitSql}`
@@ -84,6 +90,7 @@ async function main(): Promise<void> {
     onBatch: (batch: VerificationOutcome[]) => {
       updated += saveEvidenceVerification(batch);
     },
+    archive: archiveInspection,
   });
   for (const outcome of outcomes) {
     if (outcome.status !== "quote_verified") {

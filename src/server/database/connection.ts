@@ -5,12 +5,39 @@ import path from "node:path";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-export const DB_FILE = process.env.JIANWEI_DB_FILE || path.join(process.cwd(), "data", "corpus.db");
+const DEFAULT_DB_FILE = path.join(process.cwd(), "data", "corpus.db");
+
+/**
+ * 数据库路径必须每次调用时解析，不能定格成模块级常量。
+ *
+ * 之前是 `export const DB_FILE = process.env.JIANWEI_DB_FILE || 默认路径`，
+ * 谁先 import 谁就把路径锁死。测试套件正是靠"先设 env 再动态 import"来切库的，
+ * 于是导入顺序一变（本仓库 2026-12-12 真实发生过），整套数据库测试就会直接打在
+ * 生产库上——库里至今还留着 actor='unit-test' 的审计行和 2026-10-19 建的
+ * editor-test / admin-test 测试用户。改成函数后，任何时刻改 env 都生效，
+ * 这类事故不再依赖模块加载顺序。
+ */
+export function databaseFile(): string {
+  return process.env.JIANWEI_DB_FILE?.trim() || DEFAULT_DB_FILE;
+}
+
+/** 测试隔离守卫：单测运行时禁止落到仓库内的默认库。 */
+function assertNotProductionDatabase(file: string): void {
+  if (process.env.JIANWEI_UNIT_TEST !== "1") return;
+  const resolved = path.resolve(file);
+  if (resolved === path.resolve(DEFAULT_DB_FILE)) {
+    throw new Error(
+      `[db] 单测隔离被绕过：正在使用仓库内的默认语料库 ${resolved}。` +
+        "请在测试入口设置 JIANWEI_DB_FILE 指向临时目录。"
+    );
+  }
+}
+
 
 let articleSearchFtsEnabled = false;
 
 function ensureDirectory(): void {
-  fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+  fs.mkdirSync(path.dirname(databaseFile()), { recursive: true });
 }
 
 function articleSearchBodyForMigration(article: any): string {
@@ -48,10 +75,12 @@ export function articleSearchEnabled(): boolean {
 }
 
 export function openDatabase(): DatabaseSync {
+  const file = databaseFile();
+  assertNotProductionDatabase(file);
   ensureDirectory();
-  const db = new DatabaseSync(DB_FILE);
+  const db = new DatabaseSync(file);
   try {
-    fs.chmodSync(DB_FILE, 0o600);
+    fs.chmodSync(file, 0o600);
   } catch {
     /* 某些文件系统不支持 POSIX 权限。 */
   }
@@ -919,8 +948,4 @@ export function openDatabase(): DatabaseSync {
     }
   }
   return db;
-}
-
-export function databaseFile(): string {
-  return DB_FILE;
 }

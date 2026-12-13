@@ -1,5 +1,6 @@
 import type { NewsArticle } from '../../types';
 import type { CorpusQuality } from '../../shared/corpusQuality';
+import type { CorpusStaleness } from '../../shared/corpusFence';
 
 export interface UserSummary {
   username: string;
@@ -27,7 +28,8 @@ export interface AdminStatus {
   exposure?: { note?: string };
   aiUsage: any;
   caches: any;
-  corpus: { corpus: string; demo: boolean; corpusSize: number; storage: any; quality?: CorpusQuality };
+  corpus: { corpus: string; demo: boolean; corpusSize: number; storage: any; quality?: CorpusQuality;
+    revision?: number; staleness?: CorpusStaleness | null };
   feeds: { enabled: boolean; urls: string[]; lastIngest: any };
   backups: any;
 }

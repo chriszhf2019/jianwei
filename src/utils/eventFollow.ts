@@ -7,7 +7,7 @@ import type {
 } from '../types';
 import { articleSortTime } from './articleTime';
 import { getArticleCanonicalCategory } from './categoryClassifier';
-import { buildEvidenceGrade } from './eventCase';
+import { buildCaseEvidence } from './eventCase';
 
 function uniqueStrings(values: Array<string | undefined | null>): string[] {
   return [...new Set(values.map((value) => String(value || '').trim()).filter(Boolean))];
@@ -44,16 +44,17 @@ export function createFollowedEvent(
     0
   );
   const initialDiff = { ...initialDiffBase, newFacts: [] };
-  const grade = buildEvidenceGrade(bundle);
+  const evidence = buildCaseEvidence(bundle);
   return {
     id: bundle.event.id,
     ownerUserId,
     eventId: bundle.event.id,
     title: bundle.event.canonicalTitle,
     evidenceSnapshot: {
-      grade: grade.grade,
-      sourceCount: grade.sourceCount,
-      contradictionCount: grade.contradictionCount,
+      tier: evidence.tier,
+      grade: evidence.grade,
+      independentSources: evidence.independentSources,
+      contradictionCount: evidence.inventory.contradictionCount,
       capturedAt: now,
     },
     category: getArticleCanonicalCategory(article || {}),

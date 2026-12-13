@@ -14,7 +14,15 @@ import {
   ShieldCheck,
   Target,
 } from 'lucide-react';
-import type { EventRecord, FollowedEvent, NewsArticle, WatchlistItem } from '../../types';
+import type {
+  DecisionPacket,
+  EventRecord,
+  FollowedEvent,
+  NewsArticle,
+  PersonalJudgment,
+  PredictionContract,
+  WatchlistItem,
+} from '../../types';
 import { useLocalState } from '../../hooks/useLocalState';
 import { formatDateTimeZh } from '../../utils/dateUtils';
 import {
@@ -36,6 +44,9 @@ interface ChangeBriefViewProps {
   articles: NewsArticle[];
   watchlists: WatchlistItem[];
   followedEvents: FollowedEvent[];
+  personalJudgments: PersonalJudgment[];
+  decisionPackets: DecisionPacket[];
+  predictionContracts: PredictionContract[];
   onOpenEvent: (eventId: string) => void;
   onManageWatchlists: () => void;
   onOpenAllNews: () => void;
@@ -49,6 +60,9 @@ const STATE_LABELS: Record<EventRecord['state'], string> = {
   changed: '有变化',
   stable: '已稳定',
   resolved: '已结束',
+  // 落库侧的生命周期档位：成员文章还在库里，但本轮派生窗口没覆盖到 / 已静默数日。
+  // 说「暂无新进展」而不是「已结束」——那不是消失，只是没人再报。
+  dormant: '暂无新进展',
 };
 
 function briefHeadline(bundle: EventBundle): string {
@@ -63,6 +77,9 @@ export const ChangeBriefView: React.FC<ChangeBriefViewProps> = ({
   articles,
   watchlists,
   followedEvents,
+  personalJudgments,
+  decisionPackets,
+  predictionContracts,
   onOpenEvent,
   onManageWatchlists,
   onOpenAllNews,
@@ -99,6 +116,23 @@ export const ChangeBriefView: React.FC<ChangeBriefViewProps> = ({
     () => new Map(bundles.map((bundle) => [bundle.event.id, bundle])),
     [bundles]
   );
+  const judgedEventIds = useMemo(() => {
+    const eventIds = new Set(personalJudgments.map((judgment) => judgment.eventId));
+    for (const packet of decisionPackets) {
+      if (packet.status !== 'archived') eventIds.add(packet.primaryEventId);
+    }
+    const bundleByArticleId = new Map<string, EventBundle>();
+    for (const bundle of bundles) {
+      for (const articleId of bundle.event.articleIds) bundleByArticleId.set(articleId, bundle);
+    }
+    for (const contract of predictionContracts) {
+      // 兼容旧契约：eventId 缺失或失效时，按成员文章找回原事件。
+      const bundle = (contract.eventId ? bundlesById.get(contract.eventId) : undefined)
+        || bundleByArticleId.get(contract.articleId);
+      if (bundle) eventIds.add(bundle.event.id);
+    }
+    return eventIds;
+  }, [bundles, bundlesById, decisionPackets, personalJudgments, predictionContracts]);
   const allFollowedUpdates = useMemo(
     () => followedEvents.flatMap((follow) => {
       const bundle = bundlesById.get(follow.eventId);
@@ -515,6 +549,7 @@ export const ChangeBriefView: React.FC<ChangeBriefViewProps> = ({
                     </div>
                     <FollowCaseFile
                       bundle={bundle}
+                      judged={judgedEventIds.has(bundle.event.id)}
                       onOpenJudgment={() => startJudgment(bundle, undefined, newFacts)}
                       onOpenContract={onOpenContract}
                       onOpenEvent={() => onOpenEvent(bundle.event.id)}
@@ -609,6 +644,7 @@ export const ChangeBriefView: React.FC<ChangeBriefViewProps> = ({
                     </div>
                     <FollowCaseFile
                       bundle={bundle}
+                      judged={judgedEventIds.has(bundle.event.id)}
                       onOpenJudgment={() => startJudgment(bundle, watchlist.id, [briefHeadline(bundle)])}
                       onOpenContract={onOpenContract}
                       onOpenEvent={() => onOpenEvent(bundle.event.id)}

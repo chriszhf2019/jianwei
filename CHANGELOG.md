@@ -2,6 +2,140 @@
 
 只记事实：时间、改了什么、动到哪些文件、发布版本号。新的记在最上面。
 
+## 2026-12-14 · 00:20 · 事件生命周期修好：掉出截断窗口不再被当成"事件消失" · 未发布
+- 起因：核对一份外部评审时顺手量了活跃事件的年龄，发现**最早的一条 first_seen 是 2026-12-08**——2,945 个活跃事件全部 ≤6 天，而设计上的持久化窗口是 14 天。
+- 根因（读代码 + 线上只读复算，不是猜）：`persistEventSnapshots` 对所有"本轮没派生出来"的活跃事件一律 `retire reason=not_in_snapshot`，而派生每轮只吃窗口内最新 `EVENT_PERSIST_MAX_ARTICLES=3000` 篇。线上 14 天内有 **8,857 篇**，截断深度只有约 5 天。按此复算 13,115 个退役事件：**13,085 个（99.8%）成员文章一篇都没删**，真正因文章删除退役的只有 **30 个**。旧 `docs/system-framework.zh.md` 把这事记成"聚类阈值在漂"，已按实测改掉。
+- 改法（`src/server/database/events.ts`）：退役判据分三档——成员仍在库只标 `state='dormant'`（可被后续进展唤醒，不换 id）；成员被删 → `articles_gone`；静默超过 `JIANWEI_EVENT_RETIRE_DAYS`（默认取 `FEED_CLEANUP_MAX_AGE_DAYS`=45）→ `aged_out`。人工标过 `resolved` 的机器不改口。
+- 顺带修掉两个时间轴造假：`first_seen_at` 只向前、`last_changed_at` 只向后（取单调值写回）——最新成员掉出窗口时派生值会比库里旧，"最后进展"会被往回拽；最早成员掉出时又会把"首次出现"推到今天。另修一个死角：`bundles.length === 0` 原本直接 return，导致语料全部超窗或摄取停摆时事件库**冻在活跃态**不再走生命周期；现在空批次仍跑生命周期，但"窗口内有文章却一个事件都没派生出来"当异常跳过，不把一次故障伪装成几千个事件同时静默。
+- 口径外溢（必须跟着改，否则界面会把"还挂着"说成"还在动"）：`PersistStats` 新增 `dormant / articlesGone / agedOut / windowTruncated`；`eventPersistStats()`、`CorpusQuality.eventsDormant` 同步；事件中心卡片改为「活跃事件 N（其中 M 个暂无新进展）」、已退役提示改成「成员已删或静默超 45 天」；`aiChatRoutes` 进提示的事件状态词翻成中文，避免模型把 `dormant` 读成"已结束"。`EventState` 加 `dormant`，`ChangeBriefView` 标签「暂无新进展」。
+- 回填脚本 `scripts/reactivate-lapsed-events.ts`：默认 dry 只报数，`--apply` 才写；分批事务（每批 ≤1.5s 持锁）以免把在线请求挡在锁外。本地副本实测 3,576 个退役 → 重新标静默 265、成员已删保持退役 3,311，二次运行报 0（幂等）。线上按同一判据测算会把 **13,085 个**事件从退役改回静默跟踪（活跃集 2,945 → 约 16,030），未执行。
+- 验证：`tsc --noEmit` 通过；单测 **311/311**（新增 2 条：截断→dormant→重新进窗唤醒→60 天后 aged_out；成员被删→`articles_gone` 且时间轴不回退）；`scripts/release-check.sh` 冒烟 + 功能 **30 项全过**。
+- 边界与后续：**没有部署，没有跑线上回填，未提交**。一篇一事件没修（活跃 2,945 里 2,895 个只有一篇报道，98.3%）——那是缺第二来源的信息供给问题，不是聚类参数问题；关系页与预测复盘都还压在这条后面。磁盘仍是硬约束（672MB），回填会让活跃事件行数放大 5 倍（约 +7MB，可承受，但 `source_checks` 快照没有过期节奏）。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-13 · 22:35 · 发布：证据环 + 入库闸门 + 揭开阶梯上线（静态 `20261213-2241` + 后端新 `server.cjs`）
+- 静态发了两次：`20261213-2235` 打的是 22:15 的旧构建（`index-ChA1z8Sy.js`），里面**没有**本次的界面侧修复；重新构建后发 `20261213-2241`（入口 `index-DBdkIxXM.js`，含 `verifiedQuotes` 读取；`ChangeBriefView-BKztebo0.js` 含「已揭开到第」阶梯文案），已删掉旧的那份 release 目录。教训：前端也要按当前源码重打，不能拿上一次预检的产物。
+- 发布内容：12-12～12-13 这一整批未提交改动，共 **76 个文件**（62 改 / 14 新）——证据环接通、入库闸门、案卷揭开阶梯、第二来源判据、上游（正文队列与幽灵行）修复、列表页瘦身、收口核验，以及本次新增的「已核验原句随列表下发」。
+- 预演发现的回归（发布前修掉）：拿生产备份副本（24,960 篇 / 24,432 个事件簇）按界面同一套代码现算，**列表把正文截到 1200 字会把证据环再弄断**——C 档 810 → 616（−24%），阶梯「连到第 3 层」46 → 29。原因是界面靠 `extractVerbatimQuote(正文)` 再撞一次指纹，命中句落在截断窗口外就撞不到。修法：`mapVerifiedQuotesByArticle()`（`src/server/database/verifiedQuotes.ts`）把**已被来源页逐字证明的那几句**随列表下发（每篇最多 2 条、每条 240 字），`decisionWorkflow` 优先用它。预演结果 C 截断+带原句 = **C814 / D23370 / B226 / A22**，与全量正文一致；载荷只多 0.8MB（41.76 → 41.84MB），而整表正文是 48.35MB。
+- 新增两条行为测（`scripts/unit.test.ts`，共 **309 条全过**）：一条锁「同样截断的正文，带 `verifiedQuotes` 才升 C」，一条锁「每篇最多 2 条 / 短于 12 字不发」。
+- 预演其余读数：新构建启动 120s vs 线上旧构建 **115s**（启动成本没变，`loadCorpus` 那几个 canonical 归一轮没动）；`/api/corpus?limit=500` = **1.94MB / 0.27s**，`meta.verifiedQuotes` 912 条，500 条里 **321 条带已核验原句**；`GET /api/article/:id/body` 新构建 200（1592 字全文，74ms），旧构建 404 —— 所以静态与后端必须同批发布。
+- 线上验收：重启窗口 **140 秒**（22:35:08 停 → 22:37:28 监听，`docs/audit-3.0.zh.md` 记的「约 20 秒」在 2.5 万篇规模下已经不成立，待改文档）；重启后 journal **0 条错误**；新代码立刻干活——`Repaired 140 evidence quote cache entries from stored page snapshots`、`[feedText] normalized HTML entity residue in 1 corpus articles`；对外 `/api/health` 200 且 `bundleMtimeMs` 为新产物，首页入口 `index-ChA1z8Sy.js` 200，`/api/corpus` 返回 `meta.verifiedQuotes = 912`（发布前同一个 guest 请求是 4.8s，现在 0.97s）。
+- 发布姿态：新增 systemd drop-in `jianwei.service.d/body-fetch.conf` 设 **`FEED_BODY_FETCH_PER_PASS=0`**（先不上存量正文补抓）。理由是线上磁盘 **99% 满、只剩 672MB**：`data/backups` 的 10 份轮转占 3.1GB，库每天涨约 16MB ⇒ 轮转每天净增约 150MB，照此 **4～5 天写满**；而入库闸门本身按本地实测约 7.6KB/条 × 线上日均 1000 篇 ≈ **11MB/天**。存量 2.5 万篇补正文会让库体积再上一个量级，必须先定保留策略。
+- 回滚资产：后端 `/opt/jianwei/dist/server.cjs.bak-20261213-2235`（11-29 的 3.3.5，md5 `773d671896fb76a316abe6defdac159d`）；静态可回 `releases/20261202-0754`；drop-in 删掉后 `daemon-reload && restart` 即恢复。本次**没有**新建库备份（磁盘放不下，`cp` 一份 386MB 会只剩 300MB），代码改动是纯增量的（不动表结构、不删数据）。
+- 验证：`tsc --noEmit` 通过；单测 309/309；`scripts/release-check.sh` 冒烟 + 功能 **全部通过**（含本次补的 `meta 带已核验引文指纹` 一项——之前 `NO_PERSIST` 内存分支没下发该字段）。
+- 待办：线上保留策略（备份份数 / `source_checks` TTL / `corpus.json` 压缩）→ 腾出空间后再开正文补抓与存量回填；这批改动仍未提交（无 git remote，76 个文件挂在 `main` 工作区）；小程序端只用 `summary || content` 传给 `/api/enrich`，不受截断影响，但未做真机复测。
+
+## 2026-12-13 · 00:55 · 收口核验：重建不再冲掉结论，527/548 证据已逐字核验 · 未发布
+- 顺序：备份 `prod-pre-verify-214635.db` → `rebuild-events` → `verify-quotes --all` → 再重建一次验证幂等。
+- 重建暴露的真缺陷（已修）：正文到位后派生引文从摘要句换成正文逐字句，而**服务端从来没 hydrate 过已核验索引**（`setVerifiedQuoteFingerprints` 只在浏览器端 useCorpusStore 调过）。入库保护只在「引文文本没变」时生效，于是首次重建把 549 条里 **322 条已核验记录直接打回未核验**（`quote_verified` 355 → 33）。修法：`persistCorpusEvents` 在 `buildEventBundles` 之前先 `setVerifiedQuoteFingerprints(listVerifiedQuoteFingerprints())`，与前端同一个动作、同一份数据源。
+- 核验结果：`verify-quotes --all` 处理 503 条，**逐字命中 485 / 未命中 16 / 受阻 2，命中率 96.8%**（正文抽取句几乎必然命中，因为它就是从页面里摘出来的）。快照 `source_checks` 1905 → **2399 份**。
+- 幂等验证：修完再跑一次 `rebuild-events`，统计为 **created=0 / updated=0 / unchanged=546 / retired=0** —— 重建不再抖动，结论跟着内容走而不是跟着文本变更丢。
+- 最终状态（生产库）：证据 548 条活跃 = **quote_verified 527（96.2%）/ blocked 14 / paraphrase 6 / quote_not_found 1**；界面下发指纹 355 → **2211 条**；按界面同一套代码现算 994 个事件包：档位 **C×570 / A×1 / D×423**（补正文前 C×353 / D×641），阶梯 depth 到第 3 层的事件 **570 个**（收口前 422）。
+- 列表页瘦身复测：修完全链路 `/api/corpus?limit=500` = **1.72MB**（未截断会是 3.4MB+），有正文的篇数与档位不变。
+- 验证：`tsc --noEmit` 通过；单测 **307/307**（新增 1 条行为测：服务端两轮派生 + 闸门凭证 → 换引文后仍为 quote_verified，且索引在服务端确实落位）；`npm run build` 通过。`audit_events` 2187、`users` 5、`articles` 1249 未变；库体积 156MB → **169MB**（快照），`data/corpus.json` 12MB。
+- 待办：`source_checks` 与 `corpus.json` 的保留/压缩节奏（正文进快照后体积翻了一个量级，483MB 的 /tmp 备份要清理）；entityMentions / evidenceChain 仍待深度解读（成本决策）；未提交、未部署。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-13 · 00:20 · 生产库补完全量正文（1152/1249），并给列表页瘦身 3.4MB→1.7MB · 未发布
+- 执行：备份到 `/tmp/jianwei-backup-20261212/prod-pre-bodies-230442.db` 后，`npx tsx scripts/backfill-bodies.ts --all` 分两段跑完（第一段撞自己设的 2400 秒墙钟安全中断，第二段接着跑到队列空）。确认过本库没有进程占用（3000 是 Dox-Duxing、3001 是另一个 checkout，均未触碰 `data/corpus.db`）。
+- 结果：**attempted 1249 / ok 1152 / 正文过短 97 / 抓取失败 0 / not_found 0**。`contentBasis=full_article` 0 → **1152 篇（92.2%）**；`article_content_stats` 4705 → **1249 行，幽灵 0**；`source_checks` 533 → **1905 份快照**，其中 **1724 份是入库闸门当场留的**（checkedBy=ingest）。
+- 证据环效果（在库副本上按界面同一套代码现算）：下发指纹 355 → **1727 条**；档位分布 C×353/A×1/D×641 → **C×537 / A×1 / D×456**，即**新增 184 个事件达到"已逐字核验"**；阶梯 depth 到第 3 层的事件 422 → **537**。`evidence.quote_verified` 仍是 355 —— 闸门新增的凭证多数对应正文抽取句/标题句，映射回已有证据行要等下一轮在线核验（现在会先复用快照，不再重复抓同一 URL），不影响界面档位。
+- 跑完暴露的新问题（必须一起修）：正文一进库，`/api/corpus?limit=500` 从 1.8MB 涨到 **3.37MB、单页含 203 万字正文**，浏览器 IndexedDB 缓存与小程序端都要白扛整份全文。修在数据出口而不是退回正文：`articles.ts` 新增 `LIST_CONTENT_CHARS = 1200` 与 `slimArticleForList()`，列表只下发前 1200 字并附真实长度 `contentChars`（`NewsArticle` 加该字段）；新增 `GET /api/article/:articleId/body` 按需取全文（库里没有则回落内存语料）。截断上限刻意不低于客户端 `content.length >= 400` 这类"有正文"判定，避免把有正文说成仅摘要。实测同一页降到 **1.71MB**，档位与阶梯分布与截断前一致（C×537 不变）。
+- 验证：`tsc --noEmit` 通过；单测 **306/306**（新增 1 条锁截断上限、contentChars 真实性、无正文不加字段、400 字阈值不被破坏、全文接口已注册）；`vite build` + esbuild 通过；`/api/processing/queue` 待补正文 **0**。
+- 待办：跑一次在线核验把新增凭证映射回 evidence 行（让漏斗数字也好看）；给 `source_checks` 定过期节奏；`corpus.json` 快照从 1.8MB 涨到 12MB（含正文），启动加载与备份体积要复测；entityMentions/evidenceChain 那半截仍是成本决策。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 23:55 · 修上游：调度器开始自动补正文，并清掉塞满队列的 3843 条幽灵行 · 未发布
+- 上游缺口（实测）：生产库 1249 篇里 `contentBasis=full_article` **0 篇**、有 `entityMentions` 136 篇（10.9%）、有 `evidenceChain` 0 篇。逐字抽取分支要求 full_article，所以正文这条线一直是死的，入库闸门也只能等人工点按钮才触发。
+- 原因一（调度器缺步骤）：`runScheduledIngest` 只做 采集 → 事件快照 → 证据核验 → 英文注释，**从不调正文补全**；`backfillArticleBodies` / `retryArticleExtraction` 只有管理端按钮会调。已在 `src/server/scheduler.ts` 补上：每轮 `FEED_BODY_FETCH_PER_PASS`（默认 8，上限 10）篇、`FEED_BODY_FETCH_BUDGET_MS`（默认 40 秒，硬上限 45 秒，nginx proxy_read_timeout 60 秒）；**位置在 persistCorpusEvents 之前** —— 聚类缓存按数组长度记，先算事件再抓正文，这批正文要等下一次有新增文章才生效。结果写进审计与返回值 `bodies:{attempted,succeeded,failed,stoppedByBudget}`。
+- 原因二（真正的拦路虎）：`article_content_stats` 以该表为驱动表算队列，但删稿时不会跟着删快照 —— 生产副本实测表里 5092 行、articles 只有 1249 篇，**3843 行（75%）指向早已不存在的文章**。于是「待补正文」显示 5087 篇、队列前排全是幽灵，`retryArticleExtraction` 只会回 not_found，把每轮 45 秒额度烧光。这就是上游长期零进展的直接原因：就算有人去点按钮，也是在对着不存在的文章排队。
+- 修复：`ensureContentStats()`（现导出）在补齐缺失快照之前先删幽灵行，只取 `articles.id`（TEXT 主键有 autoindex，不会把 payload 页读进来）；`retryArticleExtraction` 遇到 not_found 顺手删掉那条快照，队列自愈。清理实测生效：待补正文从 **5087 → 1249**（等于文章总数，之前多出来的全是幽灵）。
+- 新增 `scripts/backfill-bodies.ts`：一次性补存量，`--dry / --max / --all / --delay / --deadline`，每篇走与调度器同一条 `retryArticleExtraction`（同一套抓取、同一个失败冷却台账、同一个入库闸门），可安全重复运行。
+- 沙箱实跑（副本库，未碰生产）：120 篇 **116 秒完成，119 成功 / 1 正文过短 / 0 抓取失败**，闸门当场对齐 **229 条引文**；副本 `有正文` 从 0 篇涨到 154 篇，指纹索引从 355 涨到 **507 条**，`/api/processing/summary` 显示 stageCounts `body: 12→` 逐级推进。按此速度全库 1249 篇约 20 分钟可补齐。
+- 验证：`tsc --noEmit` 通过；单测 **305/305**（新增 3 条：幽灵行必须清掉且真实快照不误删、调度器补正文排在事件快照之前、not_found 文章立刻退出队列）；`vite build` 通过。过程中修掉两处自己的错：清理块里误 `db.close()`（会让后续统计用已关闭连接）、测试里 articles 插入用了不存在的 created_at 列。
+- 未做（是成本决策不是代码问题）：`entityMentions` / `evidenceChain` / 七要素要靠深度解读（模型调用），当前 0 篇跑过；补源与实体门的上游效果有一半卡在这里。
+- 生产待办：跑 `npx tsx scripts/backfill-bodies.ts --all` 补存量正文（约 20 分钟、约 1200 次外部抓取）。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 23:20 · 第二来源：实测证明不是阈值问题，第 2 层改判"当事方 vs 转述者" · 未发布
+- 起因：阶梯分布显示 99.9% 的事件卡在"有几家独立来源"这一层（993/994）。先量清是"没订到"还是"订到了没合上"。
+- **不是聚类阈值**：现有闸门（跨源 titleSim ≥ 0.46，实体辅助 0.30）之下，未合并的跨源相似对里 **0.46 以上 0 对、0.38–0.46 也 0 对**，0.30–0.38 只有 13 对且逐条看全是不同事件（白宫批文 vs 美联储规则、IEEE《人类有权利机器没有》vs OpenAI 人权帖）。把闸门降到 0.30 只会把多源簇从 1 涨到 8 —— 8 个全是误并。降到 0.34 加正文重合兜底也只多认出 2 对。结论：不放宽合并闸门，实测已定。
+- **也不是多加订阅源**：现抓现量候选源（目录里已关着的）与现有 17 集团的重合 —— 钛媒体 18 条重合 0、Techmeme 15 条重合 0、Solidot 20 条重合 1（0.39 的「旅行者 1 号」与 IT之家是同一条真事件，说明 0.46 对跨语言/改写标题略紧，但量级就是每二十条一条）；36氪返回 HTML、FT中文网抓取失败、极客公园超时。加源的天花板是每天几条，不是结构性补齐。
+- **真正的结构性原因**：13 个活跃来源里 12 个是当事方或原始文件的自发布渠道（arXiv 220 篇、OpenAI 171、半导体工程 146、IEEE Spectrum 58、Cloudflare 57、GitHub 28、SEC 27、美联储 22、MIT News 21、欧委会 10、欧洲央行 10、白宫 9），**一手文章占 48.9%**。这类内容本来就没有"第二家在说"——SEC 公告的第二个来源不存在。
+- 判据修正：第 2 层原来一律问"几家独立"，现在先问**说话的是当事方还是转述者**。`src/data/sourceCatalog.ts` 新增 `catalogItemForDomain()` 与 `primaryPublisherOf()`（按目录 `authority` 判定 official/company/primary_research/institution 为当事方），`revealLadder` 第 2 层据此分流：当事方 → `done`，措辞「发布方就是当事方或原始出处（官方一手/公司一手/主研究 · 预印本…），中间没有转述者」，并强制附一句「它完全可能粉饰自己——真实性看第 3 层能否逐字核对原文，而不是看有没有第二家转载」；转述媒体 → 仍 `actionable`「查来源」。
+- 刻意不用 `SOURCE_REGISTRY_META.sourceType`：那是权威**层级**分类（半导体工程、IEEE Spectrum 在登记表里标 research），拿来判"是不是当事方"会把行业专业媒体当一手来源；单测已锁住这四个域名必须是 actionable。
+- 效果（生产语料副本实测）：第 2 层 done 从 **1 个事件 → 488 个**；`level`（连续口径）分布从「L1=993 / L4=1」变成 **L1=506 / L2=429 / L3=58 / L4=1**；`depth` 分布 **到第 1 层 210 / 第 2 层 429 / 第 3 层 354 / 第 4 层 1**。阶梯不再是一个恒等于 1 的读数。
+- 验证：`tsc --noEmit` 通过；单测 302/302（新增 1 条覆盖一手分流 + 四个专业媒体域名反证）；`vite build` 通过。生产库未写入（verified 355 / checks 533 / articles 1249 不变），沙箱副本与临时实例已清理。
+- 仍待做：跨语言/改写标题的同事件识别（0.39 的旅行者 1 号那类）需要靠正文重合与实体而不是标题阈值；深度解读管线基本没跑（1249 篇里 `contentBasis=full_article` 0 篇、entityMentions 136 篇/10.9%、evidenceChain 0 篇），这是第 3 层与实体门共同的上游瓶颈。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 22:35 · 案卷加「一层层揭开」阶梯：五级证据进度，查不到不许画成进度 · 未发布
+- 需求：把阅读做成"一步步揭开真相"。选型时否掉了两个更炫的形状——首页侦探模式（把首屏变成关卡，与这站一直在做的首屏效率相反）与认知迷宫地图（新界面层，小程序端必然退化）；采用**案卷式逐层解锁**，因为它只消费已经算好的判据，不新增抓取、不新增数据源。
+- 新增 `src/utils/revealLadder.ts`（纯函数，跨端可用）：五级 = 表象 → 谁在说 → 原文有没有这句 → 有没有人反着说 → 你要怎么处理它；每级只有 `done / actionable / empty` 三态，全部由已有字段判定（`independentSourceCount`、`isVerbatimQuote` 命中数、可核对的原文链接、`delta.contradictions`、用户是否已下判断）。返回 `level`（从第 1 层起**连续**已揭开，排序与"不许跳层"用它）与 `depth` + `holes`（最高揭开层与中间缺的层，界面主数字用它并必须同时说出缺口）。
+- 新增 `src/components/workflow/RevealLadderStrip.tsx` 并接进 `FollowCaseFile`（案卷顶部，时间线之前）。配色：done 绿、actionable 琥珀、empty 石灰；**empty 刻意不用琥珀色也不给按钮** —— 琥珀的含义是"差一步就能推进"，把"还不知道"涂成琥珀就是拿未知刷进度。动作词沿用缺口词表（查来源 / 核对原文 / 记下判断），落点与事件卡上的缺口提示一致。
+- 实测分布（生产语料 994 个事件，本地沙箱副本，未碰生产）：**993 个（99.9%）独立来源 ≤ 1**。于是 `level` 口径下 993 个事件全显示"1/5 层"，只有 1 个到第 4 层 —— 一个恒等于 1 的进度条没有信息量，这是改用 `depth` 做界面主数字的直接原因。`depth` 分布：**到第 1 层 639 / 到第 3 层 354 / 到第 4 层 1**，与回填后的档位（D×639、C×353、A×1）对得上；首页规则诊断同一窗口也写着「86 个有新进展事件：0 个有两家独立来源，86 个仍只有单一来源」。
+- 结论性判断：阶梯暴露的不是界面问题而是语料问题 —— 卡的层几乎全是第 2 层（第二家独立来源），逐字核验（第 3 层）反而有 355 条能过。补第二来源要从采集面下手（多源订阅 / 同事件跨源合并），不是从这个组件下手。
+- 验证：`tsc --noEmit` 通过；单测 301/301（新增 7 条：单源未核对停在第 1 层、多源+命中到第 4 层且"未见反方"标明边界、有相反说法算已揭开但不说成已证实、**无原文链接时第 3 层是 empty 且没有 action**、后面查到不许顶掉没查到的层、judged 才算第 5 层、depth/level/holes 三者关系）；`vite build` 通过；组件用 `renderToStaticMarkup` + 站内编译后的 CSS 实渲截图确认（第 3 层命中显示绿"已揭开"、第 4 层显示灰"查不到"且无按钮、第 2 层琥珀"差一步 → 查来源"）。
+- 已知未接：`judged` 需要调用方告知（`FollowCaseFile` 现有 props 不带判断/契约状态，暂时恒为未记 → 第 5 层一直 actionable）；首页与事件库尚未使用 `level` 排序。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 21:40 · 引文对齐做成入库闸门：正文一到手就判定，不再默认落 paraphrase · 未发布
+- 动因（实测）：证据环接通后，逐字命中的唯一来源仍是「采集之后另跑一轮在线核验」。抓取正文的那一刻页面文本已经在内存里，却什么也没判定——新文章一律先落 `paraphrase`，等下一次调度（6 小时）才升档，升档时还把同一个 URL 重抓一遍。
+- 新增 `src/server/evidenceGate.ts`：`candidateQuotes`（摘要 / 标题 / 证据链 quote+sourceFact，按归一化去重，短于 12 字的计入 skippedShort 而不是静默丢弃）、`gateArticleEvidence`（**复用在线核验同一套判定** `verificationFor`，命中才留证，未命中一律不改状态）、`applyEvidenceGate`（判定 + 写 source_checks + 回写 evidence 档位，任何失败都不抛出，不阻塞入库）。
+- 三个正文写入点全部接上闸门：`processingPipeline.retryArticleExtraction`（也是 `backfillArticleBodies` 批量补正文的唯一路径）、`deepEndpoints.runSingleSkill`（技能首次抓到正文）、`corpus.backfillArticleContent`（核验中继与 /api/source/* 回灌）。返回值新增 `gate:{aligned,deferred,rowsUpdated}`，重试提示语直接说「入库对齐：N 条引文逐字命中（升档 M 行证据）」。
+- 凭证不再只靠 evidence 表：`listVerifiedQuoteFingerprints()` 改为 evidence 已核验行 ∪ source_checks 已判定凭证（payload 带 quote 的），按「行数+最新时间」缓存避免每次 /api/corpus 重解析；`verificationFunnel()` 增加 `ingestAligned`。`repairEvidenceQuoteChecks` 的 payload 补上 quote/checkedBy，使重算结果也能进指纹索引。
+- 省掉重复抓取：`verifyEvidenceRows` 先查 `reusableSnapshot(url, quotes)` —— 整组引文都能靠已存快照逐字证明命中才免抓，**有一条对不上就整组联网重取**（拿旧快照证明"没命中"会把页面改版误判成错引）。复用窗口 `QUOTE_SNAPSHOT_REUSE_TTL_MS` 默认 7 天。
+- 语义修正（实跑才暴露）：派生引文原本固定优先「正文抽取句」，而闸门对齐的是摘要/标题句，于是闸门升的档位在界面上读不出来（实跑 `feed-1797039006103-1`：命中 2 条却仍是 D 档）。改为**已逐字命中的摘要句优先于未核验的抽取句**——展示哪句引文，就展示真正证明过的那句。
+- 沙箱实跑（生产库副本，未碰生产）：`POST /api/processing/retry` 一篇文章 → 返回 `gate:{aligned:2,deferred:0,rowsUpdated:0}`，`source_checks` 出现两条 `status=quote_verified / checkedBy=ingest` 且带 2186 字正文快照；`meta.verifiedQuotes` 从 355 涨到 356（该文章当时还没有 evidence 行，凭证单独就能下发）；按同一份语料现算，这篇文章档位变为 **verified/C、quoteVerified=1**，全库 verified 353→363。
+- 验证：`tsc --noEmit` 通过；单测 294/294（新增 5 条：候选去重与过短计入、命中才留证且未命中不写、闸门直连数据库（升档 + checkedBy=ingest 凭证 + 立即进指纹索引 + 界面同口径命中）、快照整组复用条件、闸门升档在界面可读）；`vite build` + esbuild 通过；smoke 与 HEAD 基线在**同一份库副本 + 同一份 .env** 下逐项对比：HEAD 17 项失败、本次 16 项，唯一差异是 HEAD 缺 `meta.verifiedQuotes` 这条新断言——无回归。（此前一次 16 vs 9 的差额是基线 worktree 没带 `.env`，导致「无 Key」类断言在两边结果不同，补上 .env 后差集归零。）
+- 待办：新入库文章仍会先有几分钟的 `paraphrase` 窗口（正文抓取本身是异步的）；`source_checks` 仍无过期节奏；首屏默认「主路径模式」隐藏态势板与全景，闸门效果要展开才看得见。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 20:55 · 生产库证据环回填完成：355/549 逐字命中，首屏出现 C 档 · 未发布
+- 回填前先把生产库整体快照到 `/tmp/jianwei-backup-20261212/prod-pre-backfill-202928.db`（156MB），确认无进程占用 `data/corpus.db`，并显式 `env -u JIANWEI_DB_FILE -u JIANWEI_UNIT_TEST` 保证落到默认库。
+- 命令：`npx tsx scripts/verify-quotes.ts --all --concurrency=6 --batch=50`。实际耗时 **206 秒**（此前按串行估的 20 分钟偏保守），549 条全部处理、全部落库。
+- 结果：`evidence`（活跃 549）= **quote_verified 355 / paraphrase 178 / blocked 16**，逐字命中率 **66.6%**；`quote_not_found` 落库 **0** 条——语义修正生效，没有凭空造出"错引"。`source_checks` **533 行全带正文快照**（payload 7.3MB + page_text 3.0MB），库文件体积没涨（156,311,552 字节不变，写进了原有空闲页）。除 `evidence.verification` 外没有任何表变化：articles 1249、audit_events 2187、users 5 全部原样。
+- 界面确认（用回填后库的副本起服务，生产库只读）：`GET /api/corpus` 的 `meta.verifiedQuotes` = 355 条指纹，`GET /api/source/verified-quotes`（需授权）报「已逐字命中 355 条，快照 533 份」；按同一份语料现算 993 个事件包，档位分布 **verified 354 / single-source 639**，字母档 **C×353 / D×639 / A×1**。浏览器实跑首屏：「前五件事」五条全是琥珀色「已逐字核验 C」，态势板证据结构条 C×12/D×2、均分 1.9/4——排序按证据档位优先，回填后置顶的确实是核验过的条目。
+- 未闭环：首屏默认是「主路径模式」，`WorldSituationBoard` 与 `TodayPanorama` 要按「展开完整工作台」才渲染；游客态 `/api/corpus` 只下发 4 篇，档位对未登录用户仍不可见。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 19:05 · 接通证据环：核验候选补 paraphrase + 快照归档 + 结论回灌界面 · 未发布
+- 定位（实测）：调度器日志一直打 `[evidence] verify: requested=0`，链路代码是完整的，断在两处。① `selectEvidenceForVerification` 与 `scripts/verify-quotes.ts` 的候选状态都写死 `('linked','unverified')`，而库里 549 条活跃证据**全**是 `paraphrase`（且 549 条都有引文，平均 306 字，都有 http 原文链接）——选择器把唯一存在的状态漏掉了；② 即便跑起来，核验只改 `evidence.verification`，不留任何内容级凭证（`source_checks` 0 行），而网页端事件树是按语料现算的（`buildEventBundles`），两边靠事件 id 接不上（id 由聚类决定，27,962 次事件编辑对 547 个活跃事件）。
+- 修复：候选状态改为共享常量 `VERIFIABLE_STATUSES = [linked, unverified, paraphrase]`（脚本同用一个常量，不再各写一遍）；核验后按「原文 URL + 归一化引文」把结论与正文快照写进 `source_checks`（blocked 不归档，不把失败页当证据）；新增 `listVerifiedQuoteFingerprints()` 与 `GET /api/source/verified-quotes`（漏斗 + 指纹），`/api/corpus` 的 meta 附带指纹下发；`useCorpusStore` 在 setArticles 之前 hydrate 索引，`decisionWorkflow` 与 `evidenceProfile` 查 `isQuoteVerified(url, quote)` 命中即定档 `quote_verified`。
+- 归一化下沉：新增 `src/shared/quoteMatch.ts`（decodeHtmlEntities / normalizeQuoteForMatch / quoteFingerprint / quoteAppearsVerbatim / canonicalQuoteUrl），服务端 `normalizeComparable` 改为转发。指纹用 FNV-1a 双轨（浏览器同步可算，sha256 不行），仅作匹配用途不作安全用途。
+- 语义修正（重要）：转述句在来源页没找到时**退回 `paraphrase`，不记 `quote_not_found`**。`quote_not_found` 在产品里是被证伪的标记（管理端按它扣质量分），而 paraphrase 本来就没声称原文有此句——否则接通核验会凭空造出几百条"错引"。落库写 `storedStatus`，界面与统计都按它。
+- 沙箱实测（`/tmp/jw-loop`，生产库副本，未碰生产）：跑 `verify-quotes --limit=12` 与调度器自发一轮后，`evidence` 分布变为 **quote_verified 71→119 / paraphrase 465 / blocked 13**，`source_checks` 188 行全带正文快照；按同一份语料现算 500 篇文章的事件树，接入指纹索引前档位全为 `single-source`（498 个），接入后 **verified 74 个（字母档 C）/ single-source 424 个**——档位真的被抬上来了。快照体积约 22KB/条，549 条全量回填约 12MB。
+- 验证：`tsc --noEmit` 通过；单测 289/289（新增 4 条：`storedStatusFor` 的转述退回、候选必须含 paraphrase、指纹两端同口径与标点无关、核验结论接进 `buildEventBundles` 抬升档位）；`vite build` 通过；`smoke` 在全新实例上回到与基线相同的 4 项预存失败（空语料类断言），并新增 2 项通过（漏斗端点形状/门控、`meta.verifiedQuotes` 为数组）。中途一次 22 项失败是我反复跑同一个实例把**游客 IP 配额**打满导致的 `guest_deep_read_ip_limit`，换新实例即回到 4 项，与本次改动无关。
+- 生产待办：把引文对齐做成入库硬闸门（新证据不再默认落 `paraphrase`）；给 `source_checks` 定过期节奏（与语料清理同频）。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 18:25 · 系统框架文档（从代码实测，非设计愿景）· 无代码改动、未发布
+- 新增 `docs/system-framework.zh.md`：回答"这些功能凭什么算一个系统"。内容与现有四份文档分工明确（设计理念 / 导航触发 / 界面清单 / 使用路径 各管一段，本文管骨架与契约），README 加了指针。
+- 实测口径：七层（L0 契约 1,324 行、L0' 共享判据 7 文件 712 行、L1 存储 28/8,122、L2 加工 122/21,770、L3 装配 29/8,143、L4 接口 24/4,938 共 123 端点、L5 呈现 169/62,650），全量约 112k 行、51 张表、50 个索引、0 个视图。
+- 依赖矩阵由脚本解析全部相对 import 得出：`shared` 零反向依赖（只有 1 处指向 types）、`components` 零越层进 server、`utils` 零反向进 components/server、`routes` 零 import 组件。唯一倒挂：`hooks/useCorpusStore.ts:7` 从 `components/home/HomeView` import 了一个类型。分层在代码里是真的成立，不是画法。
+- 框架事实：库内 24 张表有数据、20 张空表——空的那 20 张正好是判断侧与回流侧（6 张判断表 + 9 张回流表 + 5 张辅助）。所以系统结构是"加工侧活着、判断侧只有骨架"。五条环里只有排序环真闭合；证据环（source_checks 0 行）、判断环、反馈环、事件环（27,962 次编辑 / 547 活跃事件）四处断口。
+- 记下一处未收口的重复：`server/database/events.ts:229-243` 的 upsert 里手写了 5 个「已判定核验态」IN 列表，属共享判据概念，应移进 `shared/judgmentVocabulary`；本轮只记录不改（核心入库路径，需单独测）。
+- 发布：无（文档 + README 索引）。
+
+## 2026-12-12 · 18:10 · 档位接进界面：统一徽标、首屏按证据排序、缺口驱动「查来源」· 未发布
+- 新增 `src/components/common/EvidenceChip.tsx`：档位的外观（三族色 × 深浅两面）、悬浮句、计数写法、缺口提示语集中一处。配色按字母档（A 绿 / B 蓝 / C 琥珀 / D 灰），与地图「证据层级」图层、图例、平均证据分着色同色族；文字取共享词表。此前首页全景写「证 D」、态势板写「D」、资讯流写「单一信源」、方法页写「证据中」，四种外观一句话。
+- 接入点：`TodayPanorama` 前五件事、`WorldSituationBoard` 头条卡与事件行、`EvidenceBadge`（文章级改为把 profile 的独立来源数/逐字命中数交给唯一引擎 `assessEvidence` 定档，不再自带配色）。顺手删掉态势板事件行里并列的第二个来源计数（来源名去重 vs 独立来源集团，口径不同）与 `headlineWhy` 里"单一来源，先当线索"那句——同一张卡两种说法正是收敛前最常见的观感。
+- 排序：`topEvents` 改为先按 `compareByEvidence`（证据档位 + 无责任主体一律靠后），同档内再按今日变化/报道量/相反说法；原来的 `independentSourceCount * 3` 手调权重删除，那是第四份自造的证据强度算法。排序口径写进口径表新增一行「首屏排序」。
+- 修正一处实测出来的设计缺陷：库里 549 条活跃主张 `generated_by` **全是 deterministic**、模型生成 0 条，所以 `judgmentGapOf` 的主行动永远是"看生成依据"，"查来源/核对原文"在事件卡上一次都出不来。为此把两轴分开暴露：`evidenceGapOf(tier)` 只管证据轴缺口（徽标、行内提示用它），`judgmentGapOf` 保留主行动（案卷升级句用它），`EvidenceAssessment` 同时带 `gap` 与 `evidenceGap`。新增单测锁住这一点。
+- 验证：`tsc --noEmit` 通过；单测 285/285（新增首屏排序、徽标去内联配色、两轴缺口分离共 3 条）；`vite build` 通过。生产模式沙箱实测（拷贝库、NODE_ENV=production、端口 3147）：前五件事每行为「未定位 · 1 源 · 12-12 [单源 D] 查来源 →」，态势板深色卡与浅色卡同一档位同一色，三处 tooltip 首句完全一致；`证 D`/`单一信源`/`待多源核验`/`已登记媒体档案` 扫描 0 命中。生产库仍为文章 1249 / 审计 2187 / 模型生成主张 0，未被写入。
+- 已知边界：库里所有内容目前都是单源，所以首屏只会看到「单源」一色——徽标接好了，颜色要等逐字核验与多源印证真正产出才有分布。`TodayPanorama` 仍自带一个局部 `Chip`（四个列表用它传原始 class 字符串，绕开 `common/Chip.tsx` 的语气系统），本轮未动，属另一处待收口。空数据关注区的"空态诊断模板"也没做。
+- 发布：无（本地改动，未提交、未部署）。
+
+## 2026-12-12 · 17:39 · 证据判据三合一（口径 v2 / 研究协议 v7）· 未发布
+- 背景：站内并行三套证据分级判据——`utils/evidenceGrade.ts` 的 A/B/C/D、`utils/eventCase.ts` 的 强/中/弱、`utils/evidenceProfile.ts` 的 corroborated/official-single/single-source/unverified。先实测：真实语料 1243 个事件里 1242 个落在最低档，看不出分歧；改用 6 组合成证据形态复测，**5 组互相打脸**。最难看的一组：3 家独立源 + 官方文件但引文未逐字核对 → 首页说「B 多源未逐字核对」，案卷说「强 · 已是本系统最高档」。根因是输入字段不重合：只有首页那套把逐字核验算进去，案卷与徽标两套完全不看 `verification`；徽标还另设"媒体档案 A/B 档即升档"，把来源名气混进证据强度。
+- 合并到首页判据（用户选定）：`shared/judgmentVocabulary.ts` 新增唯一谓词 `isVerbatimQuote`（此前 5 份拷贝、两种宽严）与字母档映射 `gradeLetterOf`；`eventEvidenceGrade` 成为唯一引擎，返回 tier + 字母 + 缺口动作；案卷 `buildEvidenceGrade` 删除，改为 `buildCaseEvidence`（档位取自唯一引擎，官方文件数/矛盾数降级为清单，升级句改由 `judgmentGapOf` 生成）；徽标 `buildEvidenceProfile` 的 `official-single`/`unverified` 两个状态删除，媒体档案改为只展示不定档（`mediaTier` 字段）。`EvidenceGrade` 这个重名类型（两个模块各有一份）消除，字母侧改名 `GradeLetter`。顺带清掉 5 处 `verification === 'quote_verified'` 的重复内联重算。
+- 持久化侧：`EvidenceSnapshot` / `EventOutcomeRecord` / shadow_judgments / event_outcome_reviews 的档位字段由 `strong|medium|weak` 改为共享证据轴；读侧保留 `tierFromLegacyGrade` 归一历史值，归一不了的脏值为 null 而不是默认落某一档。分组统计 `buildOutcomeStats` 改按 tier 分组，`CALIBER_VERSION` v1→v2、`RESEARCH_PROTOCOL` v6→v7 并留修订说明（改版时这三张表均 0 行，没有既有样本被追溯改档）。H2 的两个极端组改为 已逐字核验 vs 单源。
+- 文档：`docs/methodology.zh.md` 定义 7 重写为新判据（含"高端空仓"注），H2 与函数表同步；`src/utils/methodRegistry.ts` 的 `evidence_profile` 条目不再声称综合媒体档案定档。
+- 验证：`tsc --noEmit` 通过；`vite build` + esbuild 通过；单测 282/282（新增 5 条收敛锁：6 组合成形态三处出口同档、案卷不得再导出第二套判据、A 档官方媒体单源仍为单源、谓词与旧档位词归一、结局分组按共享轴）；`check:miniprogram` OK。沙箱实测（拷贝库，端口 3147）首页 chip「证据分级 D：单源仅线索（独立来源 1，逐字引文 0）」、资讯流徽标「单源」tooltip 首句即共享缺口文案、方法页显示口径 v2 / 协议 v7 的新规则行，全站可见文案里 证据强/中/弱、待多源核验、已登记媒体档案、单一信源 均已为 0 命中。
+- 对照基线：`scripts/smoke.mjs` 改动后 4 项失败，HEAD 同样 6 项失败且失败集相同（多出的 2 项是本地未提交的语料闸门接口，改动后转通过）；`feature-test` 14/24 与 HEAD 完全一致；`ledger-e2e` 1 项失败与 HEAD 一致。均为环境性预存问题，非本次引入。生产库 `data/corpus.db` 未被本轮任何测试写入（文章 1249 / 审计 2187 / 用户 5 不变，测试库落在临时目录）。
+- 边界与后续：本地 `data/corpus.db` 的 815 条证据全是 paraphrase、逐字命中 0 条，所以本地跑只会出现后两档；而 2026-12-07 线上周报记有 606 条逐字定位成功——**线上库合并后会立刻出现 A/C 档**，发布前应在预发环境复算一次档位分布，确认首页与案卷不再各说各话。`utils/verificationStatus.ts` 的 已证实/部分证实/存在争议/尚未证实 是主张级的另一层语义（小程序 API 在用），本次只统一了它的逐字核验谓词，未并入事件档位。第一屏排序与 Chip 档位配色尚未接这套词表（下一步）。
+- 发布：无（本地改动，未提交、未部署）。
+
 ## 2026-12-07 · 09:30 · 每周数据质量报告（2026-12-07）· 无代码改动、无发布
 - 把 `scripts/quality-report.py` 上传到服务器 `/tmp/quality-report.py`，以 `sudo python3` 只读跑生产库，取 13 项指标真实数字。
 - 与 2026-11-30 报告对比：正文覆盖率 6.5% → 8.6%（1,001 → 1,777 篇，文章总数 15,512 → 20,584，+32.7%）；证据逐字定位成功 17.6% → 20.0%（533 → 606 条，增速放缓）；AI 生成主张 1 → 0；多篇事件 41 → 37、双独立来源 25 → 19（变差）；重复组 / 一文章多事件 / 同标题多事件仍为 0，时间线完整率 100%，启用信源 27 个全部成功过，用户判断仍 0 条。

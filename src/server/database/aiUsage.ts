@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 
 function startOfLocalDayIso(): string {
   const now = new Date();
@@ -15,7 +15,7 @@ export function getAiUsageToday(): {
   totalTokens: number;
   tokenReportedCalls: number;
 } {
-  if (!fs.existsSync(DB_FILE)) {
+  if (!fs.existsSync(databaseFile())) {
     return { calls: 0, promptChars: 0, outputChars: 0, promptTokens: 0, outputTokens: 0, totalTokens: 0, tokenReportedCalls: 0 };
   }
   const db = openDatabase();
@@ -76,7 +76,7 @@ export function estimateAiCost(provider: string, model: string, promptTokens: nu
 }
 
 export function getAiCostToday(): { estimatedCostUsd: number | null; priceSource: string } {
-  if (!fs.existsSync(DB_FILE)) {
+  if (!fs.existsSync(databaseFile())) {
     return { estimatedCostUsd: null, priceSource: "无数据" };
   }
   const db = openDatabase();

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { predictionDueInfo } from "../../utils/predictionLedger";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 
 function predictionIntegrityHash(payload: unknown): string {
   return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
@@ -142,7 +142,7 @@ export function resolvePredictionContract(input: {
 }
 
 export function listPredictionContracts(ownerUserId?: string, includeAll = false): Array<Record<string, any>> {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     const reviewsByContract = new Map<string, any[]>();
@@ -340,7 +340,7 @@ export function listPredictionLedgerSnapshots(ownerUserId?: string, includeAll =
   dataHash: string;
   createdAt: string;
 }> {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     return (db.prepare(`
@@ -366,7 +366,7 @@ export function loadPredictionLedgerSnapshot(
   ownerUserId?: string,
   includeAll = false
 ): Record<string, any> | null {
-  if (!fs.existsSync(DB_FILE)) return null;
+  if (!fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const row = db.prepare(

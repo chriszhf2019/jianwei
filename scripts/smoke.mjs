@@ -214,6 +214,52 @@ async function main() {
     );
   }
 
+  // 语料闸门：状态要暴露过期，重载要能接管。
+  // 缺了这两条，外部清理会被常驻进程静默回滚（2026-12-12 真实发生过）。
+
+  // —— 证据环自检：核验漏斗必须可查，且结论要能下发给界面 ——
+  // 该端点走信源核验那一档的门控：注册态下应返回漏斗，未注册时应明确拒绝而不是静默空数据。
+  const vqRes = await fetch(`${BASE}/api/source/verified-quotes`);
+  const vq = await vqRes.json().catch(() => ({}));
+  const vqGated = vqRes.status !== 200 && vq?.error === 'registration_required';
+  check(
+    'GET /api/source/verified-quotes -> 核验漏斗可查（或按注册门控明确拒绝）',
+    vqGated ||
+      (vqRes.status === 200 &&
+        Array.isArray(vq.fingerprints) &&
+        typeof vq.funnel?.activeEvidence === 'number' &&
+        typeof vq.funnel?.quoteVerified === 'number'),
+    vqGated ? '未注册被拒（符合门控）' : JSON.stringify(vq.funnel || {}).slice(0, 140)
+  );
+  const corpusRes = await fetch(`${BASE}/api/corpus?limit=1`);
+  const corpusJson = await corpusRes.json().catch(() => ({}));
+  check(
+    'GET /api/corpus -> meta 带已核验引文指纹（证据环接进界面）',
+    Array.isArray(corpusJson?.meta?.verifiedQuotes),
+    `type=${typeof corpusJson?.meta?.verifiedQuotes}`
+  );
+
+  const gateStatusRes = await fetch(`${BASE}/api/admin/status`);
+  if (gateStatusRes.status === 200) {
+    const gateStatus = await gateStatusRes.json();
+    const gc = gateStatus.corpus || {};
+    check(
+      'GET /api/admin/status -> 暴露语料修订号与闸门状态',
+      typeof gc.revision === 'number' && 'staleness' in gc,
+      `revision=${gc.revision} · staleness=${gc.staleness ? gc.staleness.remoteWriter : 'null'}`
+    );
+    const reloadRes = await fetch(`${BASE}/api/admin/corpus/reload`, { method: 'POST' });
+    const reload = await reloadRes.json().catch(() => ({}));
+    check(
+      'POST /api/admin/corpus/reload -> 接管库内语料并返回新修订号',
+      reloadRes.status === 200 &&
+        reload.ok === true &&
+        typeof reload.size === 'number' &&
+        typeof reload.revision === 'number',
+      JSON.stringify(reload).slice(0, 140)
+    );
+  }
+
   console.log(failed === 0 ? '\n全部通过 ✅' : `\n${failed} 项失败 ❌`);
   process.exit(failed === 0 ? 0 : 1);
 }

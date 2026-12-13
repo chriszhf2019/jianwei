@@ -6,6 +6,7 @@ import { corpusDerived, deriveFromList } from '../utils/corpusMetrics';
 import { parseArticleDate } from '../utils/articleTime';
 import type { NewsSkill } from '../components/home/HomeView';
 import { apiFetch } from '../utils/apiClient';
+import { setVerifiedQuoteFingerprints } from '../shared/verifiedQuoteIndex';
 import { classifyAiClientError } from '../utils/aiClientErrors';
 import {
   buildCorpusCacheMetadata,
@@ -318,6 +319,11 @@ export function useCorpusStore() {
         const json = await res.json();
         const page: NewsArticle[] = Array.isArray(json?.corpus) ? json.corpus : [];
         const serverGeneratedAt = typeof json?.meta?.generatedAt === 'string' ? json.meta.generatedAt : null;
+        // 核验索引要在 setArticles 之前落位：事件树按数组身份缓存，
+        // 晚一步就得等下一次语料变化才反映新核验结果。
+        if (Array.isArray(json?.meta?.verifiedQuotes)) {
+          setVerifiedQuoteFingerprints(json.meta.verifiedQuotes as string[]);
+        }
         if (offset === 0) {
           loadedCount = page.length;
           setArticles(page);

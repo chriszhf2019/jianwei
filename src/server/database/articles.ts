@@ -2,7 +2,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { parseArticleDate } from "../../utils/articleTime";
 import { NO_PERSIST } from "../settings";
-import { DB_FILE, openDatabase, articleSearchEnabled } from "./connection";
+import { databaseFile, openDatabase, articleSearchEnabled } from "./connection";
 import { articleUrlKey, ensureArticleUrlIndex } from "../articleKeys";
 
 // 原文归属索引只在每个进程首次写库时初始化/装载一次；
@@ -27,7 +27,7 @@ function articleSortTime(article: any): number {
 
 /** 返回 null 表示数据库尚未初始化，区别于“已初始化但内容为空”。 */
 export function loadArticlesFromDatabase(): any[] | null {
-  if (!fs.existsSync(DB_FILE)) return null;
+  if (!fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const rows = db.prepare("SELECT payload FROM articles ORDER BY sort_time DESC").all() as Array<{ payload: string }>;
@@ -43,13 +43,35 @@ export function loadArticlesFromDatabase(): any[] | null {
   }
 }
 
+/**
+ * 列表页瘦身（2026-12-13，生产补正文之后必须做）。
+ *
+ * 正文此前一直是空的，所以 /api/corpus 一页 500 条只有 1.8MB；补完正文后实测
+ * **3.37MB / 页、单页含 203 万字正文**。移动端、小程序与浏览器缓存都不该为此买单，
+ * 而列表侧的派生逻辑其实只需要两样东西：能不能抽到逐字句、有没有正文。
+ * 所以列表只下发前 LIST_CONTENT_CHARS 字，并附 `contentChars` 记录真实长度——
+ * 客户端 `content.length >= 400` 这类判定在截断后依然成立，不会把"有正文"说成"仅摘要"。
+ * 全文走 GET /api/article/:id/body 按需取。
+ */
+export const LIST_CONTENT_CHARS = 1200;
+
+export function slimArticleForList(item: any): any {
+  const content = typeof item?.content === "string" ? item.content : "";
+  if (!content) return item;
+  return {
+    ...item,
+    content: content.length > LIST_CONTENT_CHARS ? content.slice(0, LIST_CONTENT_CHARS) : content,
+    contentChars: content.length,
+  };
+}
+
 export function queryArticlesPage(input: {
   region?: string;
   q?: string;
   limit: number;
   offset: number;
 }): { items: any[]; total: number; filteredTotal: number } | null {
-  if (!fs.existsSync(DB_FILE)) return null;
+  if (!fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const conditions: string[] = [];
@@ -110,7 +132,7 @@ export function queryArticlesPage(input: {
         }
       });
       return {
-        items: matched.slice(input.offset, input.offset + input.limit),
+        items: matched.slice(input.offset, input.offset + input.limit).map(slimArticleForList),
         total: Number(totalRow?.count || 0),
         filteredTotal: matched.length,
       };
@@ -126,7 +148,7 @@ export function queryArticlesPage(input: {
     `).all(...params, input.limit, input.offset) as Array<{ payload: string }>;
     const items = rows.flatMap((row) => {
       try {
-        return [JSON.parse(row.payload)];
+        return [slimArticleForList(JSON.parse(row.payload))];
       } catch {
         return [];
       }
@@ -303,8 +325,8 @@ export function databaseStats(): {
   aiUsageEvents: number;
   initialized: boolean;
 } {
-  if (!fs.existsSync(DB_FILE)) {
-    return { file: DB_FILE, articles: 0, sourceChecks: 0, aiUsageEvents: 0, initialized: false };
+  if (!fs.existsSync(databaseFile())) {
+    return { file: databaseFile(), articles: 0, sourceChecks: 0, aiUsageEvents: 0, initialized: false };
   }
   const db = openDatabase();
   try {
@@ -312,7 +334,7 @@ export function databaseStats(): {
     const sourceCheck = db.prepare("SELECT COUNT(*) AS count FROM source_checks").get() as { count: number };
     const aiUsage = db.prepare("SELECT COUNT(*) AS count FROM ai_usage_events").get() as { count: number };
     return {
-      file: DB_FILE,
+      file: databaseFile(),
       articles: Number(row?.count || 0),
       sourceChecks: Number(sourceCheck?.count || 0),
       aiUsageEvents: Number(aiUsage?.count || 0),
@@ -323,3 +345,27 @@ export function databaseStats(): {
   }
 }
 
+/**
+ * 取一篇文章的完整正文（列表页只下发前 LIST_CONTENT_CHARS 字，全文按需取）。
+ * 库里没有这篇文章时返回 null，由调用方回落到内存语料或 404。
+ */
+export function getArticleBody(articleId: string): { content: string; chars: number; title: string; sourceUrl: string } | null {
+  if (!articleId || !fs.existsSync(databaseFile())) return null;
+  const db = openDatabase();
+  try {
+    const row = db.prepare("SELECT payload FROM articles WHERE id = ?").get(String(articleId)) as { payload?: string } | undefined;
+    if (!row?.payload) return null;
+    const item = JSON.parse(row.payload);
+    const content = typeof item?.content === "string" ? item.content : "";
+    return {
+      content,
+      chars: content.length,
+      title: String(item?.title || ""),
+      sourceUrl: String(item?.sourceUrl || ""),
+    };
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}

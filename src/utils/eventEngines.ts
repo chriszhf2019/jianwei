@@ -1,4 +1,5 @@
 import type { DecisionPacket, DecisionReviewOutcome, PredictionContract } from '../types';
+import { countVerbatimQuotes } from '../shared/judgmentVocabulary';
 import type { EventBundle } from './decisionWorkflow';
 import { articleSortTime } from './articleTime';
 
@@ -204,7 +205,8 @@ export function buildEvidenceReasoning(bundle: EventBundle): ReasoningClaim[] {
     const missing = related.filter((item) => item.relation === 'missing').length;
     const context = related.filter((item) => item.relation === 'context').length;
     // 「逐字可核验」只认 quote_verified；paraphrase（转述）不算。
-    const verified = related.filter((item) => item.verification === 'quote_verified').length;
+    // 逐字核验只有一处判据（shared/judgmentVocabulary）
+    const verified = countVerbatimQuotes(related);
     const kind = reasoningKind(claim, verified, related.length);
     const sentence =
       related.length === 0

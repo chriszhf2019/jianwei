@@ -17,7 +17,10 @@ import {
 import {
   backupCorpus,
   backupDirectory,
+  getCorpusRevision,
+  getCorpusStaleness,
   lastIngest,
+  reloadCorpusFromSettings,
   resetCorpus,
   serverCorpus,
 } from "../corpus";
@@ -139,6 +142,8 @@ export function registerAdminRoutes(
         corpus: feedUrls().length > 0 ? "live" : serverCorpus.length > 0 ? "runtime" : "empty",
         demo: DEMO_DATA_ENABLED,
         corpusSize: serverCorpus.length,
+        revision: getCorpusRevision(),
+        staleness: getCorpusStaleness(),
         storage: databaseStats(),
         quality: readCorpusQuality(),
       },
@@ -162,6 +167,22 @@ export function registerAdminRoutes(
   app.get("/api/admin/corpus/quality", (_req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ ok: true, quality: readCorpusQuality() });
+  });
+
+  // 后台管理：接管库内语料。闸门判定本进程视图已过期时，用它重载并解除拒写状态；
+  // 不做静默合并——重载意味着放弃本进程尚未落盘的增量，必须由人确认。
+  app.post("/api/admin/corpus/reload", applyRateLimit, (_req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const before = getCorpusStaleness();
+    const size = reloadCorpusFromSettings();
+    recordAuditEvent({
+      actor: "admin",
+      action: "corpus.reload",
+      entityType: "corpus",
+      entityId: "serverCorpus",
+      metadata: { size, wasStale: Boolean(before), localRevision: before?.localRevision ?? null },
+    });
+    res.json({ ok: true, size, revision: getCorpusRevision(), wasStale: Boolean(before) });
   });
 
   // 后台管理：获取数据库中已保存的 AI 分析语料列表

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { NO_PERSIST } from "../settings";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 
 export function generateAnalysisKey(input: {
   articleId?: string;
@@ -34,7 +34,7 @@ export function getAnalysisFromDatabase(key: string): {
   createdAt: string;
   updatedAt: string;
 } | null {
-  if (!fs.existsSync(DB_FILE) || NO_PERSIST) return null;
+  if (!fs.existsSync(databaseFile()) || NO_PERSIST) return null;
   const db = openDatabase();
   try {
     const row = db.prepare(`
@@ -141,7 +141,7 @@ export function listDatabaseAnalyses(options?: {
   limit?: number;
   offset?: number;
 }): { items: any[]; total: number } {
-  if (!fs.existsSync(DB_FILE) || NO_PERSIST) return { items: [], total: 0 };
+  if (!fs.existsSync(databaseFile()) || NO_PERSIST) return { items: [], total: 0 };
   const db = openDatabase();
   try {
     const q = String(options?.q || "").trim().toLowerCase();
@@ -194,7 +194,7 @@ export function listDatabaseAnalyses(options?: {
 }
 
 export function getDatabaseAnalysisDetail(key: string): any | null {
-  if (!fs.existsSync(DB_FILE) || NO_PERSIST) return null;
+  if (!fs.existsSync(databaseFile()) || NO_PERSIST) return null;
   const db = openDatabase();
   try {
     const row = db.prepare(`
@@ -224,7 +224,7 @@ export function getDatabaseAnalysisDetail(key: string): any | null {
 }
 
 export function deleteDatabaseAnalysis(key: string): boolean {
-  if (!fs.existsSync(DB_FILE) || NO_PERSIST) return false;
+  if (!fs.existsSync(databaseFile()) || NO_PERSIST) return false;
   const db = openDatabase();
   try {
     const info = db.prepare("DELETE FROM article_analyses WHERE analysis_key = ?").run(key);
@@ -235,7 +235,7 @@ export function deleteDatabaseAnalysis(key: string): boolean {
 }
 
 export function batchDeleteDatabaseAnalyses(keys: string[]): number {
-  if (!fs.existsSync(DB_FILE) || NO_PERSIST || !Array.isArray(keys) || keys.length === 0) return 0;
+  if (!fs.existsSync(databaseFile()) || NO_PERSIST || !Array.isArray(keys) || keys.length === 0) return 0;
   const db = openDatabase();
   try {
     const stmt = db.prepare("DELETE FROM article_analyses WHERE analysis_key = ?");
@@ -266,7 +266,7 @@ export function getDatabaseOverview(): {
   userCount: number;
   persistenceEnabled: boolean;
 } {
-  const filePath = DB_FILE;
+  const filePath = databaseFile();
   let fileSize = 0;
   if (fs.existsSync(filePath)) {
     try {

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { openDatabase } from "../src/server/database/connection";
+import { bumpCorpusFence } from "../src/server/database/corpusFence";
 import { articleUrlKey, ensureArticleUrlIndex } from "../src/server/articleKeys";
 import { QUALITY_THRESHOLDS } from "../src/shared/corpusQuality";
 
@@ -282,6 +283,12 @@ try {
 }
 
 const after = db.prepare("SELECT count(*) AS n FROM articles").get() as { n: number };
+// 推进闸门：让仍在运行的服务在下一次落盘时发现库里已被外部修改，
+// 而不是把它内存里的旧语料静默写回来（2026-12-12 实测被回滚过一次）。
+const fence = bumpCorpusFence("script:source-retention", Number(after.n));
+console.log(
+  `闸门已推进到修订 ${fence.revision}（此前 ${fence.revision - 1}）· 运行中的服务将拒绝对外盖写`
+);
 const dangling = db
   .prepare(
     `SELECT (SELECT COUNT(*) FROM event_articles ea WHERE NOT EXISTS (SELECT 1 FROM articles a WHERE a.id = ea.article_id)) AS members,

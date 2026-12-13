@@ -3,6 +3,7 @@ import { buildEventBundles, type EventBundle } from "../../utils/decisionWorkflo
 import {
   applyEventOverrides,
   buildTimelineEntries,
+  countArticlesWithin,
   diffMembership,
   evidenceIndependenceGroup,
   EVENT_PERSIST_MAX_ARTICLES,
@@ -27,8 +28,10 @@ import {
 } from "../../utils/entityLexicon";
 import type { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 import { syncEventEntities } from "./entities";
+import { listVerifiedQuoteFingerprints } from "./verifiedQuotes";
+import { setVerifiedQuoteFingerprints } from "../../shared/verifiedQuoteIndex";
 import { NO_PERSIST } from "../settings";
 
 /**
@@ -43,6 +46,24 @@ import { NO_PERSIST } from "../settings";
 
 export { EVENT_PERSIST_MAX_ARTICLES, EVENT_PERSIST_WINDOW_DAYS };
 
+/**
+ * 生命周期节奏（2026-12-14）。
+ *
+ * 派生每轮只吃「窗口内最新 `EVENT_PERSIST_MAX_ARTICLES` 篇」，线上实测这个上限
+ * 把 14 天窗口截成了约 5 天（14 天内 8,857 篇 vs 上限 3,000 篇），于是每天都有
+ * 700–1,200 个事件被 `reason: not_in_snapshot` 退役 —— 可它们的成员文章一篇都没删，
+ * 只是排不进本轮截断。那不是"事件消失"，是"本轮没看到它"。
+ *
+ * `dormantAfterDays`：成员仍在库、但连续静默这么久 → 标 `state='dormant'`（留存，可被后续进展唤醒）。
+ * `retireAfterDays`：静默超过这个上限才真退役（默认与语料保留期 `FEED_CLEANUP_MAX_AGE_DAYS` 对齐）。
+ */
+const LIFECYCLE_DAY_MS = 24 * 60 * 60 * 1000;
+export const EVENT_DORMANT_AFTER_DAYS = Math.max(1, Number(process.env.JIANWEI_EVENT_DORMANT_DAYS || 3));
+export const EVENT_RETIRE_AFTER_DAYS = Math.max(
+  EVENT_DORMANT_AFTER_DAYS,
+  Number(process.env.JIANWEI_EVENT_RETIRE_DAYS || process.env.FEED_CLEANUP_MAX_AGE_DAYS || 45)
+);
+
 export interface PersistStats {
   skipped: boolean;
   durationMs: number;
@@ -51,6 +72,14 @@ export interface PersistStats {
   updated: number;
   unchanged: number;
   retired: number;
+  /** 本轮新标为静默的事件数（成员仍在库，只是掉出截断窗口） */
+  dormant: number;
+  /** 因成员文章已从库中删除而退役的事件数（真消失） */
+  articlesGone: number;
+  /** 因静默超过保留上限而退役的事件数（真到期） */
+  agedOut: number;
+  /** 窗口内还有多少篇没被截断上限吃进去的文章；>0 说明是"本轮没看到"而不是"事件消失" */
+  windowTruncated: number;
   articleAdded: number;
   articleRemoved: number;
   /** P3：主张/证据写入与退役计数（claim 图随事件快照一起落库）。 */
@@ -117,7 +146,7 @@ export function loadEntityLexicon(db: DatabaseSync): EntityLexicon {
  */
 export function persistEventSnapshots(
   bundles: EventBundle[],
-  opts: { actor: string; nowIso?: string } = { actor: "system" },
+  opts: { actor: string; nowIso?: string; inWindowArticles?: number } = { actor: "system" },
 ): PersistStats {
   const startedAt = Date.now();
   const nowIso = opts.nowIso || new Date().toISOString();
@@ -129,6 +158,10 @@ export function persistEventSnapshots(
     updated: 0,
     unchanged: 0,
     retired: 0,
+    dormant: 0,
+    articlesGone: 0,
+    agedOut: 0,
+    windowTruncated: 0,
     articleAdded: 0,
     articleRemoved: 0,
     claims: 0,
@@ -139,20 +172,35 @@ export function persistEventSnapshots(
     timelineRetired: 0,
   };
   if (NO_PERSIST) return { ...stats, skipped: true, durationMs: Date.now() - startedAt };
-  if (bundles.length === 0) return { ...stats, durationMs: Date.now() - startedAt };
+  // 空批次不再整段跳过：静默与到期判定必须继续，否则一旦摄取停摆或语料全部超出窗口，
+  // 事件库就冻在活跃态，再也不会往下走生命周期（p4 实测过这个死角）。
+  // 但「窗口内明明有文章、却一个事件都没派生出来」属于异常，这一轮不动生命周期，
+  // 免得把一次派生故障伪装成几千个事件同时静默。
+  if (bundles.length === 0 && (opts.inWindowArticles ?? 0) > 0) {
+    return { ...stats, durationMs: Date.now() - startedAt };
+  }
+  if (!fs.existsSync(databaseFile())) return { ...stats, skipped: true, durationMs: Date.now() - startedAt };
 
   const db = openDatabase();
   try {
     const existingRows = db
-      .prepare(`SELECT id, title, state, article_count FROM events WHERE active = 1`)
+      .prepare(
+        `SELECT id, title, state, article_count, first_seen_at, last_changed_at
+         FROM events WHERE active = 1`
+      )
       .all() as any[];
-    const existing = new Map<string, DatasetRow & { articleCount: number }>();
+    const existing = new Map<
+      string,
+      DatasetRow & { articleCount: number; firstSeenAt: string; lastChangedAt: string }
+    >();
     for (const row of existingRows) {
       existing.set(String(row.id), {
         articleIds: [],
         title: String(row.title || ""),
         state: String(row.state || "new"),
         articleCount: Number(row.article_count || 0),
+        firstSeenAt: String(row.first_seen_at || ""),
+        lastChangedAt: String(row.last_changed_at || ""),
       });
     }
     // 撤销人工决定后，派生结果可能重新出现一个曾退役的事件 id：
@@ -168,6 +216,11 @@ export function persistEventSnapshots(
       if (!membership.has(key)) membership.set(key, new Set());
       membership.get(key)!.add(String(row.article_id));
     }
+    // 判断"事件消失"还是"本轮截断没看到它"的唯一依据：成员文章还在不在库里。
+    // 只取 id（TEXT 主键走 autoindex），不会把 payload 页读进来。
+    const existingArticleIds = new Set<string>(
+      (db.prepare(`SELECT id FROM articles`).all() as any[]).map((row) => String(row.id))
+    );
 
     const insertEvent = db.prepare(
       `INSERT INTO events (
@@ -175,12 +228,20 @@ export function persistEventSnapshots(
         article_count, source_count, independent_source_count, active, payload, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`
     );
+    // first_seen_at / last_changed_at 一并交给调用方取单调值：派生只看截断窗口，
+    // 最新成员掉出窗口时派生值会比库里旧（"最后进展"倒退），最早成员掉出时又会比库中新
+    // （"首次出现"被推到今天，实测就是活跃事件全变成 5 天内的原因之一）。
     const updateEvent = db.prepare(
-      `UPDATE events SET title = ?, summary = ?, state = ?, last_changed_at = ?,
+      `UPDATE events SET title = ?, summary = ?, state = ?, first_seen_at = ?, last_changed_at = ?,
         article_count = ?, source_count = ?, independent_source_count = ?, payload = ?, updated_at = ?
        WHERE id = ?`
     );
     const retireEvent = db.prepare(`UPDATE events SET active = 0, updated_at = ? WHERE id = ?`);
+    // 静默不等于结束：只改状态，不动 active / first_seen_at / 时间线，后续进展进来会自动唤醒。
+    // 人工标过 resolved 的不能被机器改口。
+    const markDormant = db.prepare(
+      `UPDATE events SET state = 'dormant', updated_at = ? WHERE id = ? AND state <> 'resolved'`
+    );
     const reactivateEvent = db.prepare(
       `UPDATE events SET title = ?, summary = ?, state = ?, last_changed_at = ?,
         article_count = ?, source_count = ?, independent_source_count = ?, payload = ?,
@@ -391,18 +452,32 @@ export function persistEventSnapshots(
             JSON.stringify({ articles: nextIds.length }),
           );
         } else {
+          // 时间轴单调：首次出现只向前、最后进展只向后，不被截断窗口拽回去。
+          const firstSeen =
+            before.firstSeenAt && before.firstSeenAt < event.firstSeenAt
+              ? before.firstSeenAt
+              : event.firstSeenAt;
+          const lastChanged =
+            before.lastChangedAt && before.lastChangedAt > event.lastChangedAt
+              ? before.lastChangedAt
+              : event.lastChangedAt;
           const changed =
             before.title !== event.canonicalTitle ||
             before.state !== event.state ||
             before.articleCount !== event.articleIds.length ||
+            before.firstSeenAt !== firstSeen ||
+            before.lastChangedAt !== lastChanged ||
             added.length > 0 ||
             removed.length > 0;
           if (changed) {
             updateEvent.run(
               event.canonicalTitle,
               event.summary,
+              // 静默事件重新出现在快照里就是被唤醒：写回派生状态即可，
+              // 上面 changed 判定已保证 dormant → new/changed 一定会落到这条更新。
               event.state,
-              event.lastChangedAt,
+              firstSeen,
+              lastChanged,
               event.articleIds.length,
               event.sourceCount,
               event.independentSourceCount,
@@ -552,11 +627,68 @@ export function persistEventSnapshots(
         stats.timelineRetired += 1;
       }
 
-      for (const id of existing.keys()) {
+      // —— 生命周期：本轮没出现的活跃事件，先分清「消失」与「没看到」 ——
+      // 派生每轮只吃窗口内最新 3000 篇（线上 14 天内有 8857 篇），所以"不在快照里"
+      // 绝大多数只是排不进截断。一律按 not_in_snapshot 退役，等于每天把 700–1200 个
+      // 仍然存活的事件判成消失，连带退役它们的主张/证据/时间线 —— 事件库因此
+      // 不可能有超过 5 天的生命周期（实测活跃事件最早 first_seen 就是截断深度）。
+      const nowMs = Date.parse(nowIso);
+      const dormantCutoff = Number.isFinite(nowMs) ? nowMs - EVENT_DORMANT_AFTER_DAYS * LIFECYCLE_DAY_MS : 0;
+      const retireCutoff = Number.isFinite(nowMs) ? nowMs - EVENT_RETIRE_AFTER_DAYS * LIFECYCLE_DAY_MS : 0;
+      for (const [id, row] of existing) {
         if (seen.has(id)) continue;
-        retireEvent.run(nowIso, id);
-        stats.retired += 1;
-        insertEdit.run(nowIso, id, "retire", opts.actor, JSON.stringify({ reason: "not_in_snapshot" }));
+        const members = membership.get(id);
+        const survivors = members ? [...members].filter((a) => existingArticleIds.has(a)).length : 0;
+        const lastChanged = Date.parse(row.lastChangedAt || "");
+        const stale = Number.isFinite(lastChanged) ? lastChanged : 0;
+        if (survivors === 0) {
+          // 成员文章已被保留策略删除：这才是真消失。
+          retireEvent.run(nowIso, id);
+          stats.retired += 1;
+          stats.articlesGone += 1;
+          insertEdit.run(
+            nowIso,
+            id,
+            "retire",
+            opts.actor,
+            JSON.stringify({ reason: "articles_gone", members: members ? members.size : 0 }),
+          );
+          continue;
+        }
+        if (stale && stale < retireCutoff) {
+          retireEvent.run(nowIso, id);
+          stats.retired += 1;
+          stats.agedOut += 1;
+          insertEdit.run(
+            nowIso,
+            id,
+            "retire",
+            opts.actor,
+            JSON.stringify({ reason: "aged_out", lastChangedAt: row.lastChangedAt, members: survivors }),
+          );
+          continue;
+        }
+        // 静默够久才改状态；刚掉出窗口的保持原状，别把"昨天还有进展"说成静默。
+        if (
+          row.state !== "dormant" &&
+          row.state !== "resolved" &&
+          stale &&
+          stale < dormantCutoff
+        ) {
+          markDormant.run(nowIso, id);
+          stats.dormant += 1;
+          insertEdit.run(
+            nowIso,
+            id,
+            "lapse",
+            opts.actor,
+            JSON.stringify({
+              reason: "out_of_window",
+              members: survivors,
+              lastChangedAt: row.lastChangedAt,
+            }),
+          );
+        }
       }
       db.exec("COMMIT");
     } catch (error) {
@@ -586,10 +718,30 @@ export function persistCorpusEvents(
   const windowDays = opts.withinDays ?? EVENT_PERSIST_WINDOW_DAYS;
   const maxArticles = opts.maxArticles ?? EVENT_PERSIST_MAX_ARTICLES;
   const recent = selectRecentArticles(articles, windowDays, maxArticles, Date.parse(nowIso));
+  const inWindow = countArticlesWithin(articles, windowDays, Date.parse(nowIso));
+  // 派生之前先 hydrate「已逐字核验」引文索引 —— 与浏览器端 useCorpusStore 同一个动作。
+  // 此前服务端从来没做过这一步，所以 isQuoteVerified 在服务端恒为不命中，
+  // 唯一的保命逻辑是入库时「引文文本没变就保留原结论」。
+  // 后果实测于 2026-12-13：正文补全后重算事件，引文从摘要句换成正文句，
+  // 549 条里 **322 条已核验记录直接回落**（要靠再跑一轮核验才能补回来）。
+  //  hydrate 之后，重建是幂等的：结论跟着内容走，不跟着文本变更丢。
+  try {
+    setVerifiedQuoteFingerprints(listVerifiedQuoteFingerprints());
+  } catch {
+    /* 读不到索引就按未核验派生，不阻塞事件落库 */
+  }
   const derived = buildEventBundles(recent);
   const overrides = listActiveOverrides();
   const applied = applyEventOverrides(derived, overrides);
-  return persistEventSnapshots(applied.bundles, { actor: opts.actor, nowIso });
+  const stats = persistEventSnapshots(applied.bundles, {
+    actor: opts.actor,
+    nowIso,
+    inWindowArticles: inWindow,
+  });
+  // 截断量要露出来：窗口内还有多少篇没进这一轮。这个数 > 0 时，
+  // "本轮没派生出某事件"就不能解释成"这件事没有新进展"。
+  stats.windowTruncated = Math.max(0, inWindow - recent.length);
+  return stats;
 }
 
 /**
@@ -599,7 +751,7 @@ export function persistCorpusEvents(
  */
 export function articleEventMap(): Map<string, string> {
   const map = new Map<string, string>();
-  if (!fs.existsSync(DB_FILE)) return map;
+  if (!fs.existsSync(databaseFile())) return map;
   const db = openDatabase();
   try {
     const rows = db
@@ -832,16 +984,21 @@ export function getPersistedEvent(id: string): PersistedEventDetail | null {
 export function eventPersistStats(): {
   active: number;
   retired: number;
+  /** 活跃集里「暂无新进展」的个数：仍在跟踪，只是掉出派生窗口或已静默 */
+  dormant: number;
   members: number;
   lastPersistAt: string | null;
   multiArticle: number;
 } {
   if (NO_PERSIST) {
-    return { active: 0, retired: 0, members: 0, lastPersistAt: null, multiArticle: 0 };
+    return { active: 0, retired: 0, dormant: 0, members: 0, lastPersistAt: null, multiArticle: 0 };
   }
   const db = openDatabase();
   try {
     const active = Number((db.prepare(`SELECT COUNT(*) AS n FROM events WHERE active = 1`).get() as any)?.n || 0);
+    const dormant = Number(
+      (db.prepare(`SELECT COUNT(*) AS n FROM events WHERE active = 1 AND state = 'dormant'`).get() as any)?.n || 0
+    );
     const retired = Number((db.prepare(`SELECT COUNT(*) AS n FROM events WHERE active = 0`).get() as any)?.n || 0);
     // 只统计活跃事件的成员关系；退役事件仍保留历史行，但不计入当前口径。
     const members = Number(
@@ -859,6 +1016,7 @@ export function eventPersistStats(): {
     return {
       active,
       retired,
+      dormant,
       members,
       lastPersistAt: last?.at ? String(last.at) : null,
       multiArticle: multi,

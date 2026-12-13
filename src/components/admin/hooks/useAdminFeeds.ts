@@ -13,6 +13,7 @@ export function useAdminFeeds(deps: {
   const [feedList, setFeedList] = useState<string[]>([]);
   const [newFeedUrl, setNewFeedUrl] = useState('');
   const [ingesting, setIngesting] = useState(false);
+  const [reloading, setReloading] = useState(false);
 
   const hydrateFromSettings = (setts: ServerSettings) => {
     setFeedList(setts.feeds || []);
@@ -70,6 +71,22 @@ export function useAdminFeeds(deps: {
     }
   };
 
+  /** 接管库内语料：闸门判定本进程视图过期后，落盘一直被拒，需要显式重载对齐。 */
+  const handleReloadCorpus = async () => {
+    setReloading(true);
+    try {
+      const res = await apiFetch('/api/admin/corpus/reload', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '重载失败');
+      showToast('success', `已接管库内语料：${data.size} 篇 · 修订 ${data.revision}`);
+      await refresh();
+    } catch (e: any) {
+      showToast('error', e.message || '语料重载失败');
+    } finally {
+      setReloading(false);
+    }
+  };
+
   return {
     feedList,
     setFeedList,
@@ -82,5 +99,7 @@ export function useAdminFeeds(deps: {
     handleRemoveFeed,
     handleRemoveMultipleFeeds,
     handleTriggerIngest,
+    handleReloadCorpus,
+    reloading,
   };
 }

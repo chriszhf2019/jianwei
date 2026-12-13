@@ -11,6 +11,7 @@ import { openDatabase } from "./connection";
 const EMPTY: Omit<CorpusQuality, "available" | "reason" | "measuredAt"> = {
   articles: 0,
   events: 0,
+  eventsDormant: 0,
   claims: 0,
   evidence: 0,
   quoteVerified: 0,
@@ -97,6 +98,10 @@ export function readCorpusQuality(): CorpusQuality {
     // 表里 4088 事件 / 4136 主张，活跃只有 546 / 547 —— 面板会虚高约 7 倍，
     // 连带把「每条主张几条证据」也算错（0.21 而真实是 1.00）。
     const events = count(db, "SELECT COUNT(*) AS count FROM events WHERE active = 1");
+    const eventsDormant = count(
+      db,
+      "SELECT COUNT(*) AS count FROM events WHERE active = 1 AND state = 'dormant'"
+    );
     const claims = count(db, "SELECT COUNT(*) AS count FROM claims WHERE active = 1");
     const evidence = count(db, "SELECT COUNT(*) AS count FROM evidence WHERE active = 1");
     const quoteVerified = count(
@@ -135,6 +140,7 @@ export function readCorpusQuality(): CorpusQuality {
       available: true,
       articles,
       events,
+      eventsDormant,
       claims,
       evidence,
       quoteVerified,

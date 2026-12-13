@@ -10,6 +10,8 @@
  *
  * 口径刻意保守：单一来源最多「部分证实」，「已证实」要求 ≥2 个独立来源的逐字引句。
  */
+import { isVerbatimQuote } from '../shared/judgmentVocabulary';
+
 export type ReviewStatus = 'confirmed' | 'partially_confirmed' | 'disputed' | 'unverified';
 
 export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
@@ -44,7 +46,6 @@ function groupsOf(evidence: ReviewEvidenceInput[]): Set<string> {
   return groups;
 }
 
-const VERBATIM = new Set(['quote_verified', 'verified']);
 
 export function deriveReviewStatus(input: {
   verdict?: string | null;
@@ -54,7 +55,7 @@ export function deriveReviewStatus(input: {
   highStakes?: boolean;
 }): ReviewStatusResult {
   const evidence = Array.isArray(input.evidence) ? input.evidence : [];
-  const verbatim = evidence.filter((item) => VERBATIM.has(String(item.verification || '')));
+  const verbatim = evidence.filter((item) => isVerbatimQuote({ verification: item.verification }));
   const paraphraseCount = evidence.filter(
     (item) => String(item.verification || '') === 'paraphrase',
   ).length;

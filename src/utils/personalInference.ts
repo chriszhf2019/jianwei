@@ -206,8 +206,11 @@ export function derivePersonalInference(
   if (topLink) {
     questions.push(`《${topLink.article.title}》是否改变了“${seed.verdict}”成立的前提？`);
     questions.push(`${topLink.reasons[0]}是同一事件链，还是只是同时出现？需要什么时间顺序或原始材料来区分？`);
-    if (topLink.evidenceStatus !== 'corroborated') {
-      questions.push(`这条线索目前是“${topLink.evidenceLabel}”，补哪一份原始文件或多源报道后才能进入决策？`);
+    // 问句按共享证据轴来问，措辞不再自造：单源缺的是第二个来源，多源缺的是逐字原文。
+    if (topLink.evidenceStatus === 'single-source') {
+      questions.push(`这条线索目前是“${topLink.evidenceLabel}”，补哪一个独立来源或原始文件后才能进入决策？`);
+    } else if (topLink.evidenceStatus === 'corroborated') {
+      questions.push(`这条线索已有“${topLink.evidenceLabel}”，但引文还没逐字核对——哪一份原文能把哪一句坐实？`);
     }
     const invalidation = seed.article?.logicTree?.variableWeights?.find((item) => item.impactDirection === 'down');
     questions.push(invalidation

@@ -1,4 +1,5 @@
 import { apiFetch } from './apiClient';
+import type { EvidenceTier } from '../shared/judgmentVocabulary';
 import type { ShadowJudgmentView, ShadowKind } from './shadowPool';
 
 /** 影子判断的服务端接口：只写一次、不可修改；结局复用事件双人盲评（未裁决不下发）。 */
@@ -9,7 +10,7 @@ export interface ShadowJudgmentDraft {
   probability?: number;
   rationale?: string;
   title?: string;
-  grade?: 'strong' | 'medium' | 'weak';
+  grade?: EvidenceTier;
   deadlineAt?: string;
 }
 

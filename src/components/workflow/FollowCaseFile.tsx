@@ -7,7 +7,7 @@ import { deriveSmartBrief } from '../../utils/smartBrief';
 import {
   buildCaseOverview,
   buildEventCaseDays,
-  buildEvidenceGrade,
+  buildCaseEvidence,
   buildFactLedger,
 } from '../../utils/eventCase';
 import { AchBlock } from './AchMatrix';
@@ -15,6 +15,7 @@ import { ShadowJudgmentBlock } from './ShadowJudgmentBlock';
 import { EventEvidenceTimeline } from './EventEvidenceTimeline';
 import { EventRelationMap } from './EventRelationMap';
 import { JudgmentChecklist } from './JudgmentChecklist';
+import { RevealLadderStrip } from './RevealLadderStrip';
 
 interface FollowCaseFileProps {
   bundle: EventBundle;
@@ -27,6 +28,8 @@ interface FollowCaseFileProps {
   history?: EventBundle[];
   /** 点击关联图里的相关事件，进入对方档案 */
   onOpenRelatedEvent?: (eventId: string) => void;
+  /** 用户是否已在这条事件上留下判断；未知就留空，第 5 层会如实显示"还没记" */
+  judged?: boolean;
 }
 
 const VERDICT_STYLE: Record<ClaimVerdict, { label: string; cls: string }> = {
@@ -90,6 +93,7 @@ export const FollowCaseFile: React.FC<FollowCaseFileProps> = ({
   onOpenEvent,
   history = [],
   onOpenRelatedEvent,
+  judged,
 }) => {
   const data = useMemo(() => {
     const articles = [...bundle.articles].sort(
@@ -112,7 +116,7 @@ export const FollowCaseFile: React.FC<FollowCaseFileProps> = ({
       days: buildEventCaseDays(bundle, 5),
       ledger: buildFactLedger(bundle, 10),
       overview: buildCaseOverview(bundle),
-      grade: buildEvidenceGrade(bundle),
+      grade: buildCaseEvidence(bundle),
       brief: latest ? deriveSmartBrief(latest) : null,
       contradictionsByClaim,
     };
@@ -189,14 +193,25 @@ export const FollowCaseFile: React.FC<FollowCaseFileProps> = ({
             <span className="text-[12.5px] leading-snug text-stone-700">{overview.note}</span>
           </div>
           <p className="mt-1 text-[12px] font-mono text-stone-500">
-            {overview.factsTotal} 条事实（{overview.multiSourceFacts} 条多源） · {overview.contradictions} 条相反证据 · {overview.sourceCount} 个来源
+            {overview.factsTotal} 条事实（{overview.multiSourceFacts} 条多源） · {overview.contradictions} 条相反证据 · {overview.sourceCount} 个来源名（同集团只算一家）
           </p>
           <p className="mt-1 text-[12px] leading-snug text-stone-600">
-            <span className="font-serif font-bold">证据强度：{data.grade.label}</span>
+            <span className="font-serif font-bold">
+              证据强度：{data.grade.tierLabel}（{data.grade.grade} · {data.grade.label}）
+            </span>
             <span className="text-stone-400"> · {data.grade.reasons.join(' · ')}</span>
           </p>
           <p className="text-[12px] leading-snug text-stone-400">{data.grade.upgrade}</p>
         </div>
+
+        {/* 揭开阶梯：这件事被查到了第几层，每层差什么（判据在 utils/revealLadder） */}
+        <RevealLadderStrip
+          bundle={bundle}
+          grade={data.grade}
+          judged={judged}
+          onOpenJudgment={onOpenJudgment}
+          onOpenEvent={onOpenEvent}
+        />
 
         {/* 证据与时间线：谁先说了什么，何时被确认或修正 */}
         <EventEvidenceTimeline bundle={bundle} />

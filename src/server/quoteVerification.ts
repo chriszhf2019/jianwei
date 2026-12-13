@@ -2,8 +2,10 @@ import {
   evaluateQuoteMatch,
   findQuoteContext,
   inspectSource,
+  sourceCheckKey,
   type SourceInspectionResult,
 } from "./sourceVerification";
+import { loadSourceCheck, loadSourcePageText } from "./database/sourceChecks";
 
 /**
  * 逐字引文核验（3.0 验收 5.2.2 / A-EVD）· 共享规则。
@@ -36,14 +38,25 @@ export interface VerificationRow {
   source_url: string;
   quote: string;
   article_id: string | null;
+  /** 抓取前的核验状态。用于区分"声称逐字却被证伪"与"本来就标为转述"。 */
+  prior_status?: string | null;
 }
 
 export interface VerificationOutcome {
   id: string;
   status: EvidenceVerificationStatus;
+  /** 真正写库的状态：转述句在来源页找不到时退回 paraphrase，不冒充 quote_not_found */
+  storedStatus: EvidenceVerificationStatus | 'paraphrase';
   offset: number | null;
   note: string;
   contentHash: string | null;
+}
+
+export interface InspectionArchiveEntry {
+  url: string;
+  quote: string;
+  result: SourceInspectionResult;
+  outcome: VerificationOutcome;
 }
 
 export function verificationFor(
@@ -122,8 +135,58 @@ export interface VerifyRowsSummary {
 }
 
 /**
+ * 写库状态：逐字命中一律升级；**没命中时区分两种前态**。
+ *
+ * 库里 549 条证据的引句全是入库摘要/标题的转述（verification=paraphrase），
+ * 它们本来就没声称"原文有此句"。若把"来源页找不到"记成 quote_not_found，
+ * 等于把一条诚实的转述改写成一条被证伪的引文——而 quote_not_found 在产品里
+ * 是有罪标记（管理端按它扣质量分）。所以转述未命中就退回转述，只补一句说明。
+ */
+export function storedStatusFor(
+  verdict: EvidenceVerificationStatus,
+  priorStatus?: string | null
+): VerificationOutcome['storedStatus'] {
+  if (verdict === 'quote_not_found' && String(priorStatus || '') === 'paraphrase') return 'paraphrase';
+  return verdict;
+}
+
+/**
+ * 已归档快照的复用窗口。默认 7 天：比语料保留窗口短，
+ * 让改版后的页面有机会被重新抓一次，而不是长期靠旧快照判命中。
+ */
+export const SNAPSHOT_REUSE_TTL_MS = Number(
+  process.env.QUOTE_SNAPSHOT_REUSE_TTL_MS || 7 * 24 * 60 * 60 * 1000
+);
+
+/** 快照里存的状态可能来自两种口径（evidence 词表 / inspection 词表），都算已判定。 */
+const ARCHIVED_VERIFIED = ["quote_verified", "verified_quote"];
+
+/**
+ * 这一组引文能不能全部靠已保存的正文快照判定？
+ * 能就返回快照文本（最长的哪份），不能就返回 null 让调用方联网重取。
+ * 逐条都用 evaluateQuoteMatch 实比对，而不是只信缓存里的状态字段——
+ * 缓存可能是旧版留下的、也可能引句后来被改写过。
+ */
+export function reusableSnapshot(url: string, quotes: string[]): string | null {
+  let best = "";
+  for (const quote of quotes) {
+    if (!String(quote || "").trim()) return null;
+    const key = sourceCheckKey(url, quote);
+    const cached = loadSourceCheck(key, SNAPSHOT_REUSE_TTL_MS);
+    if (!cached || !ARCHIVED_VERIFIED.includes(String(cached.status || ""))) return null;
+    const snapshot =
+      loadSourcePageText(key) || loadSourcePageText(sourceCheckKey(url, "")) || "";
+    if (!snapshot) return null;
+    if (evaluateQuoteMatch(snapshot, quote).status !== "verified_quote") return null;
+    if (snapshot.length > best.length) best = snapshot;
+  }
+  return best || null;
+}
+
+/**
  * 按 URL 分组抓取（同一 URL 只抓一次，用最长引句探测），再对组内每条证据判定。
  * onBatch 每处理完一批 URL 回调一次，供调用方分批落库、断点续跑。
+ * archive 每判定一条回调一次，供调用方把页面快照与结论留成内容级凭证（source_checks）。
  */
 export async function verifyEvidenceRows(
   rows: VerificationRow[],
@@ -131,6 +194,7 @@ export async function verifyEvidenceRows(
     concurrency?: number;
     batchUrls?: number;
     onBatch?: (outcomes: VerificationOutcome[]) => void | Promise<void>;
+    archive?: (entry: InspectionArchiveEntry) => void | Promise<void>;
   } = {}
 ): Promise<{ outcomes: VerificationOutcome[]; summary: VerifyRowsSummary; failures: any[] }> {
   const concurrency = Math.max(1, Math.min(12, options.concurrency || 4));
@@ -172,34 +236,67 @@ export async function verifyEvidenceRows(
       cursor += 1;
       const [url, group] = entries[index];
       const probe = [...group].sort((a, b) => b.quote.length - a.quote.length)[0];
+      // 已经留过正文快照、且这一组的引文全部能在快照里逐字命中的，直接复用结论：
+      // 不再重复抓同一个 URL。入库闸门就是靠这条复用生效的——
+      // 抓正文的那一刻已经留了凭证，几小时后的核验轮次没必要再打一次站点。
+      // 只要有一条对不上就整组联网重取：拿旧快照证明"没命中"会把页面改版
+      // 误判成错引，这个代价不能省。
+      const snapshot = reusableSnapshot(
+        url,
+        group.map((row) => row.quote)
+      );
       let result: SourceInspectionResult;
-      try {
-        result = await inspectSource(url, probe.quote);
-      } catch (error: any) {
+      if (snapshot) {
         result = {
-          status: "network_error",
+          status: "verified_quote",
           requestedUrl: url,
+          pageText: snapshot,
+          paragraphText: snapshot,
           fetchedAt: new Date().toISOString(),
-          reason: String(error?.message || error),
+          cached: true,
         };
+      } else {
+        try {
+          result = await inspectSource(url, probe.quote);
+        } catch (error: any) {
+          result = {
+            status: "network_error",
+            requestedUrl: url,
+            fetchedAt: new Date().toISOString(),
+            reason: String(error?.message || error),
+          };
+        }
       }
       for (const row of group) {
         const verdict = verificationFor(result, row.quote);
+        const stored = storedStatusFor(verdict.status, row.prior_status);
         const outcome: VerificationOutcome = {
           id: row.id,
           status: verdict.status,
+          storedStatus: stored,
           offset: verdict.offset,
-          note: verdict.note,
+          note:
+            stored === "paraphrase"
+              ? `${verdict.note}该引句本来就标为入库摘要的转述，未声称原文有此句。`
+              : verdict.note,
           contentHash: result.contentHash || null,
         };
         outcomes.push(outcome);
         pendingBatch.push(outcome);
         summary[verdict.status] += 1;
+        if (options.archive) {
+          try {
+            await options.archive({ url, quote: row.quote, result, outcome });
+          } catch (error) {
+            console.error("[evidence] 快照归档失败：", error);
+          }
+        }
         if (verdict.status !== "quote_verified") {
           failures.push({
             id: row.id,
             url,
             status: verdict.status,
+            storedStatus: stored,
             pageTextLength: result.pageText ? result.pageText.length : 0,
             title: result.title || null,
             reason: verdict.status === "blocked" ? result.reason || result.status : undefined,

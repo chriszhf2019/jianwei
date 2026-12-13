@@ -144,6 +144,7 @@ export const App: React.FC = () => {
     knowledgeItems,
     watchlistItems,
     decisionPackets,
+    personalJudgments,
     followedEvents,
     eventOutcomes,
     setEventOutcomes,
@@ -592,6 +593,9 @@ export const App: React.FC = () => {
               articles={articles}
               watchlists={watchlistItems}
               followedEvents={followedEvents}
+              personalJudgments={personalJudgments}
+              decisionPackets={decisionPackets}
+              predictionContracts={predictionContracts}
               onOpenEvent={(eventId) => handleSelectEvent(eventId, 'changes')}
               onManageWatchlists={() => goToFocusSection('watchlist')}
               onOpenAllNews={() => goTab('home')}

@@ -3,6 +3,8 @@ import type { EventBundle } from './decisionWorkflow';
 import { getArticleCanonicalCategory } from './categoryClassifier';
 import { getArticleRelationTags, NEWS_RELATION_TAGS } from './newsRelations';
 import { tokenizeForRetrieval } from './textRetrieval';
+import { eventEvidenceGrade } from './evidenceGrade';
+import { compareByEvidence } from '../shared/judgmentVocabulary';
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -133,17 +135,30 @@ export function impactDistribution(bundles: EventBundle[]): TermCount[] {
     .slice(0, 4);
 }
 
-/** 前 N 件事：独立来源优先，其次报道量，再给今日有变化和存在相反说法的加权 */
+/**
+ * 前 N 件事：先按证据档位（共享证据轴，见 utils/evidenceGrade），同档内再看
+ * 今日变化、报道量与相反说法。没有责任主体的条目（规则拼装 / 生成来源未记录）
+ * 一律靠后——它回答的是"系统整理到哪一步"，不是"世界发生了什么"。
+ *
+ * 原来这里是 `independentSourceCount * 3` 的手调权重，等于第四份自造的证据强度算法；
+ * 判据收敛后交回唯一引擎，避免同一个事实在排序里被再解释一遍。
+ */
 export function topEvents(bundles: EventBundle[], limit = 5): EventBundle[] {
   return bundles
     .map((bundle) => {
       const event = bundle.event;
-      let score = event.independentSourceCount * 3 + Math.min(3, bundle.articles.length);
+      const assessment = eventEvidenceGrade(bundle);
+      let score = Math.min(3, bundle.articles.length);
       if (event.state === 'changed') score += 2;
-      if (event.delta.contradictions.length > 0) score += 1;
-      return { bundle, score };
+      if (assessment.contested) score += 1;
+      return { bundle, assessment, score };
     })
-    .sort((a, b) => b.score - a.score || b.bundle.event.firstSeenAt.localeCompare(a.bundle.event.firstSeenAt))
+    .sort(
+      (a, b) =>
+        compareByEvidence(a.assessment, b.assessment) ||
+        b.score - a.score ||
+        b.bundle.event.firstSeenAt.localeCompare(a.bundle.event.firstSeenAt)
+    )
     .slice(0, limit)
     .map((entry) => entry.bundle);
 }

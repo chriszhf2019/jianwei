@@ -12,6 +12,12 @@ export interface CorpusQuality {
   /** 库内归档条目数（含已移出可见视图的历史条目） */
   articles: number;
   events: number;
+  /**
+   * 其中「暂无新进展」（state='dormant'）的事件数。
+   * 2026-12-14 起活跃集不再等于"最近有报道"：掉出派生截断窗口的事件仍算在跟踪，
+   * 只标静默。所以 `events` 必须和这个数一起读，否则面板会把"还挂着"说成"还在动"。
+   */
+  eventsDormant: number;
   claims: number;
   evidence: number;
   /** 引文逐字核验通过的证据数 */

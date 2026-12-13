@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { tierFromLegacyGrade, type EvidenceTier } from "../../shared/judgmentVocabulary";
 import { openDatabase } from "./connection";
 import { listEventOutcomeGroups } from "./eventOutcomes";
 
@@ -32,7 +33,7 @@ export interface ShadowJudgmentView {
   probability?: number;
   rationale: string;
   title: string;
-  grade?: "strong" | "medium" | "weak";
+  grade?: EvidenceTier;
   deadlineAt?: string;
   createdAt: string;
   integrityValid: boolean;
@@ -78,7 +79,8 @@ export function recordShadowJudgment(
     probability,
     rationale,
     title: clampText(input.title, 200),
-    grade: ["strong", "medium", "weak"].includes(String(input.grade)) ? input.grade : undefined,
+    // 只认共享证据轴；历史客户端传来的 strong/medium/weak 在写盘前归一，脏值不落盘。
+    grade: tierFromLegacyGrade(input.grade) ?? undefined,
     deadlineAt: clampText(input.deadlineAt, 40) || undefined,
     createdAt: now,
   };
@@ -153,9 +155,7 @@ export function listShadowJudgments(ownerUserId?: string, includeAll = false): S
         ...(probability === undefined ? {} : { probability }),
         rationale: String(row.rationale || "").slice(0, 500),
         title: String(row.title || "").slice(0, 200),
-        grade: ["strong", "medium", "weak"].includes(String(row.grade))
-          ? (row.grade as ShadowJudgmentView["grade"])
-          : undefined,
+        grade: tierFromLegacyGrade(String(row.grade)) ?? undefined,
         ...(row.deadline_at ? { deadlineAt: String(row.deadline_at) } : {}),
         createdAt: String(row.created_at),
         integrityValid,

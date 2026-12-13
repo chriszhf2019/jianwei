@@ -9,6 +9,7 @@ import type {
 } from '../types';
 import { articleSortTime } from './articleTime';
 import { headlineSimilarity, normalizeHeadline } from './evidenceProfile';
+import { isQuoteVerified } from '../shared/verifiedQuoteIndex';
 import { independentSourceKeys } from './sourceGrouping';
 import { extractVerbatimQuote } from './quoteExtraction';
 import { buildTopicClusters, type TopicCluster } from './topicCluster';
@@ -127,6 +128,21 @@ function buildEventArtifacts(cluster: TopicCluster): {
         article.sourceUrl && article.contentBasis === 'full_article'
           ? extractVerbatimQuote(article.content, claimText)
           : null;
+      const quoteText = (() => {
+        // 已经逐字命中过的摘要/标题句，优先于"取自正文但尚未在线核验"的抽取句。
+        // 展示引文就该展示真正证明过的那句：入库闸门对齐的正是摘要/标题这一层，
+        // 若这里固定优先正文抽取句，闸门升上来的档位在界面上永远读不出来。
+        const summaryQuote = article.summary || article.title;
+        // 服务端随列表下发的「这句确实在来源页命中过」原句。正文被截到 1200 字后，
+        // 命中句往往落在截断之外，靠 extractVerbatimQuote 再撞一次指纹是撞不到的——
+        // 本地实测这会把 C 档从 524 打回 386。结论已经存过，就直接用结论。
+        const archived = (article.verifiedQuotes || []).find((q) =>
+          isQuoteVerified(article.sourceUrl, q)
+        );
+        if (archived) return archived;
+        return isQuoteVerified(article.sourceUrl, summaryQuote) ? summaryQuote : verbatim || summaryQuote;
+      })();
+      const verifiedHit = isQuoteVerified(article.sourceUrl, quoteText);
       evidence.push({
         id: evidenceId,
         eventId,
@@ -137,15 +153,25 @@ function buildEventArtifacts(cluster: TopicCluster): {
         sourceName: article.sourceName || '未标注来源',
         sourceUrl: article.sourceUrl,
         publishedAt: article.publishedAt || article.sourceDate || article.date,
-        quote: verbatim || article.summary || article.title,
-        // 逐字引句取自已保存正文，是否仍与线上页面一致交给自动核验（linked → quote_verified）；
-        // 摘要/标题的转述标 paraphrase，不假装等待逐字核验。
-        verification: verbatim ? 'linked' : article.sourceUrl ? 'paraphrase' : 'unverified',
-        note: verbatim
-          ? '引句取自文章正文的逐字句子，等待在线核验原文是否仍一致。'
-          : article.sourceUrl
-            ? '引句为入库摘要/标题的转述，不是原文逐字句；原文是否支持请看来源链接。'
-            : '缺少原文链接；引句为入库摘要/标题的转述。',
+        quote: quoteText,
+        // 顺序：已有核验结论 > 取自正文的逐字句 > 摘要/标题转述 > 无链接。
+        // 第一档是证据环接上后新增的：来源页真的逐字命中过这句话，
+        // 就不再是"待核验"，而是已核验——这由 source_checks 的内容级索引判定，
+        // 因此事件重新聚类、证据 id 变化之后仍然接得上。
+        verification: verifiedHit
+          ? 'quote_verified'
+          : verbatim
+            ? 'linked'
+            : article.sourceUrl
+              ? 'paraphrase'
+              : 'unverified',
+        note: verifiedHit
+          ? '来源页面正文已逐字命中这条引文（自动核验留存的结论）。'
+          : verbatim
+            ? '引句取自文章正文的逐字句子，等待在线核验原文是否仍一致。'
+            : article.sourceUrl
+              ? '引句为入库摘要/标题的转述，不是原文逐字句；原文是否支持请看来源链接。'
+              : '缺少原文链接；引句为入库摘要/标题的转述。',
       });
       claim.evidenceIds.push(evidenceId);
       continue;
@@ -153,6 +179,8 @@ function buildEventArtifacts(cluster: TopicCluster): {
 
     for (const [index, item] of chain.entries()) {
       const evidenceId = stableId('evd', `${eventId}|${claim.id}|${article.id}|${item.id || index}`);
+      const itemQuote = item.quote || item.sourceFact;
+      const itemVerified = isQuoteVerified(item.sourceUrl || article.sourceUrl, itemQuote);
       const record: EvidenceRecord = {
         id: evidenceId,
         eventId,
@@ -163,8 +191,8 @@ function buildEventArtifacts(cluster: TopicCluster): {
         sourceName: item.sourceName || article.sourceName || '未标注来源',
         sourceUrl: item.sourceUrl || article.sourceUrl,
         publishedAt: item.publishedAt || article.publishedAt,
-        quote: item.quote || item.sourceFact,
-        verification: evidenceVerification(item.verificationStatus),
+        quote: itemQuote,
+        verification: itemVerified ? 'quote_verified' : evidenceVerification(item.verificationStatus),
         matchedOffset: item.matchedOffset,
         note: item.verificationNote,
       };

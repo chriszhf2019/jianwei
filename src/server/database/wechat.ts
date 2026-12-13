@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 import { listPredictionContracts } from "./predictions";
 
 export interface WechatReminderHandoff {
@@ -167,7 +167,7 @@ export function listDueWechatSubscriptions(
   nowIso = new Date().toISOString(),
   limit = 20
 ): WechatSubscription[] {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     const rows = db.prepare(`
@@ -218,7 +218,7 @@ export function getWechatSubscription(
   userId: string,
   decisionId: string
 ): WechatSubscription | null {
-  if (!fs.existsSync(DB_FILE)) return null;
+  if (!fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const row = db.prepare(`

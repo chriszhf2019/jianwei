@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { NO_PERSIST } from "../settings";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 import {
   passwordPolicyError as sharedPasswordPolicyError,
   type PasswordPolicyErrorCode,
@@ -221,7 +221,7 @@ export function listUsers(): Array<{
   createdAt: string;
   updatedAt: string;
 }> {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     return (db.prepare(`
@@ -333,7 +333,7 @@ export function resolveUserSession(token: string): {
   role: UserRole;
   mustChangePassword: boolean;
 } | null {
-  if (!token || !fs.existsSync(DB_FILE)) return null;
+  if (!token || !fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const row = db.prepare(`
@@ -360,7 +360,7 @@ export function resolveUserSession(token: string): {
 }
 
 export function revokeUserSession(token: string): void {
-  if (!token || !fs.existsSync(DB_FILE)) return;
+  if (!token || !fs.existsSync(databaseFile())) return;
   const db = openDatabase();
   try {
     db.prepare("DELETE FROM user_sessions WHERE token_hash = ?").run(sessionTokenHash(token));
@@ -432,7 +432,7 @@ export function consumeGuestDeepRead(
 }
 
 export function cleanupExpiredUserSessions(): number {
-  if (!fs.existsSync(DB_FILE)) return 0;
+  if (!fs.existsSync(databaseFile())) return 0;
   const db = openDatabase();
   try {
     const result = db.prepare(
@@ -464,7 +464,7 @@ export function ensureBootstrapUser(
 }
 
 export function getUserPreferences(userId: string): { payload: Record<string, any> | null; version: number; updatedAt: string | null } {
-  if (!fs.existsSync(DB_FILE)) return { payload: null, version: 0, updatedAt: null };
+  if (!fs.existsSync(databaseFile())) return { payload: null, version: 0, updatedAt: null };
   const db = openDatabase();
   try {
     const row = db.prepare(

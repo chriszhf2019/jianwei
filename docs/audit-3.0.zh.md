@@ -39,8 +39,8 @@
 | AI | 双供应商 gemini / deepseek，`auto` 选择（`src/server/ai.ts`）；线上当前 DeepSeek；每次调用记 `ai_usage_events` |
 | 采集 | 启动预热 + 默认 6 小时定时（`FEED_INGEST_INTERVAL_MS`，`src/server/scheduler.ts`），45 天清理，失败写 `source_checks` |
 | 认证 | `users` / `user_sessions` / cookie；线上 `authRequired: true`；管理端独立路由 |
-| 部署 | `dist/` rsync 到 118.25.141.173 的 `/var/www/news.velolabs.top/releases/<ts>`，`current` 软链；后端 `/opt/jianwei/dist`；`jianwei.service` 重启约 20 秒 502 窗口 |
-| 版本控制 | **项目目录不是 git 仓库**；回滚依赖 `releases/` 目录与 `data/backups/` |
+| 部署 | 静态 `dist/assets`+`index.html` 放到 `118.25.141.173`（登录账号 `ubuntu`）的 `/var/www/news.velolabs.top/releases/<ts>`，翻 `current` 软链；后端换 `/opt/jianwei/dist/server.cjs` 后 `sudo systemctl restart jianwei.service`。**2026-12-13 实测重启窗口 140 秒**（22:35:08 停 → 22:37:28 监听；2.5 万篇语料的 `loadCorpus` 归一轮要跑约 2 分钟，内存峰值约 980MB，不是早先记的 20 秒） |
+| 版本控制 | 目录**是** git 仓库（`main`），但**没有 remote**，改动长期挂在工作区；回滚仍靠 `releases/` 目录与 `server.cjs.bak-<ts>`，`data/backups/` 每天一份、保留 10 份 |
 
 ---
 

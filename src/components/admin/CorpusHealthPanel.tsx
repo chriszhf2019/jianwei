@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { NewsArticle } from '../../types';
 import { qualityVerdicts } from '../../shared/corpusQuality';
+import { describeStaleness } from '../../shared/corpusFence';
 import type { AdminStatus } from './adminTypes';
 
 export function CorpusHealthPanel(props: {
@@ -21,6 +22,8 @@ export function CorpusHealthPanel(props: {
   feedList: string[];
   ingesting: boolean;
   onTriggerIngest: () => void;
+  onReloadCorpus?: () => void;
+  reloading?: boolean;
   latestCrawlTimeFormatted: string;
   sourceDistribution: Array<{ name: string; count: number; percentage: number }>;
 }) {
@@ -30,6 +33,8 @@ export function CorpusHealthPanel(props: {
     feedList,
     ingesting,
     onTriggerIngest,
+    onReloadCorpus,
+    reloading,
     latestCrawlTimeFormatted,
     sourceDistribution,
   } = props;
@@ -133,6 +138,27 @@ export function CorpusHealthPanel(props: {
       </div>
     </div>
 
+    {/* 闸门拦下落盘时必须显示：否则管理员盯着的是本进程的旧视图，
+        还会以为面板上的数字与库一致。 */}
+    {status?.corpus?.staleness && (
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-amber-300 bg-amber-50">
+        <div className="text-xs font-mono text-amber-900">
+          <span className="font-serif font-bold">语料闸门已拦下落盘</span>
+          {' · '}
+          {describeStaleness(status.corpus.staleness)}
+        </div>
+        {onReloadCorpus && (
+          <button
+            onClick={onReloadCorpus}
+            disabled={reloading}
+            className="px-3 py-1.5 rounded-lg border border-amber-500 bg-white text-amber-900 text-xs font-mono hover:bg-amber-100 disabled:opacity-50"
+          >
+            {reloading ? '重载中…' : '接管库内状态'}
+          </button>
+        )}
+      </div>
+    )}
+
     {/* 核心承诺兑现情况：把「证据可核验 / 分析非骨架 / 判断被复盘 / 信源不偏食」
         四条比值放在最显眼处，因为它们才是这个产品区别于普通 AI 摘要工具的地方。
         不达标就显示不达标——一排 0 或绿色徽章都等于自欺。 */}
@@ -184,7 +210,10 @@ export function CorpusHealthPanel(props: {
           {quality?.available ? (
             <div className="text-xs text-stone-400 font-mono">
               库内归档 {quality.articles} 篇 · 近 {quality.windowDays} 天窗口 {quality.windowArticles} 篇（偏食判定按此口径）
-              · 事件 {quality.events} · 主张 {quality.claims} · 证据 {quality.evidence} · 体检时间{' '}
+              {/* 事件数拆开说：静默的那些只是掉出派生窗口，不是有新进展 */}
+              · 事件 {quality.events}
+              {quality.eventsDormant > 0 ? `（${quality.eventsDormant} 个暂无新进展）` : ""} ·
+              主张 {quality.claims} · 证据 {quality.evidence} · 体检时间{' '}
               {quality.measuredAt.slice(0, 16).replace('T', ' ')}
             </div>
           ) : (

@@ -8,10 +8,12 @@ import {
 } from "../aiValidation";
 import { backfillArticleContent, findCorpusArticle, persistCorpus, serverCorpus } from "../corpus";
 import {
+  listVerifiedQuoteFingerprints,
   loadSourceCheck,
   loadSourcePageText,
   persistSourceCheck,
   listSourceArchives,
+  verificationFunnel,
 } from "../database";
 import { NO_PERSIST } from "../settings";
 import {
@@ -182,6 +184,25 @@ export function registerSourceRoutes(app: import("express").Express, applyRateLi
       res.json({ ok: true, overrides: { evidenceChain: verified }, matched: verified.filter((x: any) => x.verificationStatus === "linked").length });
     } catch (error: any) {
       res.json({ ok: false, error: String(error?.message || error) });
+    }
+  });
+
+  // —— 证据环自检：核验漏斗 + 内容级索引 ——
+  app.get("/api/source/verified-quotes", applyRateLimit, (_req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    try {
+      const funnel = verificationFunnel();
+      res.json({
+        fingerprints: listVerifiedQuoteFingerprints(),
+        funnel,
+        // 逐字命中为 0 时说明证据环还没真的转起来，直接把原因说清，别让人以为是没有引文
+        note:
+          funnel.quoteVerified > 0
+            ? `已逐字命中 ${funnel.quoteVerified} 条，快照 ${funnel.snapshots} 份。`
+            : `活跃证据 ${funnel.activeEvidence} 条、带引文 ${funnel.withQuote} 条，但逐字命中 0 条：核验尚未跑过，或来源页全部不可达。`,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "verification_index_failed", detail: String(error) });
     }
   });
 

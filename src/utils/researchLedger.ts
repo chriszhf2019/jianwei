@@ -1,4 +1,5 @@
 import type { PredictionContract, EventOutcomeRecord } from '../types';
+import { EVIDENCE_TIER_LABEL, tierFromLegacyGrade, type EvidenceTier } from '../shared/judgmentVocabulary';
 import { FACT_MIN_LENGTH, FACT_SAME_THRESHOLD } from './eventCase';
 import { MIN_CALIBRATION_SAMPLE } from './predictionCalibration';
 import { buildCalibrationReport, type CalibrationReport } from './calibrationReport';
@@ -11,8 +12,8 @@ import { POSTMORTEM_MIN_SAMPLE, type PostmortemStats } from './postmortem';
  * 不给出没有数据支撑的结论。
  */
 
-export const CALIBER_VERSION = 'v1';
-export const CALIBER_EFFECTIVE_AT = '2026-11-22';
+export const CALIBER_VERSION = 'v2';
+export const CALIBER_EFFECTIVE_AT = '2026-12-12';
 
 export interface CaliberRow {
   item: string;
@@ -25,7 +26,12 @@ export function caliberRows(): CaliberRow[] {
     { item: '结构化事实', rule: `只取 AI 一句话结论或七要素「发生了什么」，长度 ≥ ${FACT_MIN_LENGTH}；标题不计入`, where: '案卷 ①' },
     { item: '事实判等', rule: `两个事实相似度 ≥ ${FACT_SAME_THRESHOLD} 视为同一事实，否则判为新事实`, where: '案卷 ①②' },
     { item: '多源一致', rule: '同一事实被 2 个以上独立来源报道，才算多源确认', where: '案卷 ①' },
-    { item: '证据强度', rule: '强：≥3 个来源 + 有官方/一手文件 + 0 条相反证据；中：≥2 个来源且相反证据 ≤1；其余为弱', where: '案卷摘要' },
+    {
+      item: '证据强度',
+      rule: '已逐字核验：引文逐字对上原文；多源印证：≥2 个独立来源且未逐字核对；单源：只有 1 个独立来源。相反证据另标，不参与定档',
+      where: '案卷摘要 / 首页',
+    },
+    { item: '首屏排序', rule: '先按证据档位，无责任主体（规则拼装 / 来源未记录）一律靠后；同档内再按今日变化、报道量、相反说法', where: '今日全景 · 前五件事' },
     { item: '阶段判定', rule: '出现反转 / 仍在发酵 / 暂无新事实，由固定规则逐日判定', where: '案卷摘要' },
     { item: '变化三分类', rule: '新事实、相反证据、只多了报道；报道量本身不计为变化', where: '看变化' },
     {
@@ -59,7 +65,18 @@ export const STATUS_LABEL: Record<HypothesisStatus, string> = {
 /** 每个证据强度组至少要有这么多条"确定结局"，才允许报证实率。 */
 export const OUTCOME_GATE_PER_GROUP = 5;
 
-export type EvidenceGradeValue = 'strong' | 'medium' | 'weak';
+/**
+ * 结局分组的档位 = 共享词表的证据轴，不再是案卷自造的 strong/medium/weak。
+ * 保留旧名导出，是为了让读到历史快照（口径 v1 的 strong/medium/weak）的地方
+ * 还能归一：`normalizeOutcomeTier`。
+ */
+export type EvidenceGradeValue = EvidenceTier;
+
+export const OUTCOME_TIER_ORDER: EvidenceTier[] = ['verified', 'corroborated', 'single-source'];
+
+export function normalizeOutcomeTier(value?: string | null): EvidenceTier | null {
+  return tierFromLegacyGrade(value);
+}
 
 /** 证实率的时间一致 95% 区间（与 Brier 用同一类 Hoeffding 界），随时查看仍有效。 */
 export function sequentialRateInterval(
@@ -77,7 +94,7 @@ export function sequentialRateInterval(
 }
 
 export interface OutcomeGroupStat {
-  grade: EvidenceGradeValue;
+  tier: EvidenceTier;
   label: string;
   labeled: number;
   confirmed: number;
@@ -91,24 +108,25 @@ export interface OutcomeGroupStat {
   gateMet: boolean;
 }
 
-const GRADE_LABEL: Record<EvidenceGradeValue, string> = {
-  strong: '强',
-  medium: '中',
-  weak: '弱',
-};
+/** 分组名一律取共享词表，别处不得再写一份中文。 */
+const TIER_LABEL: Record<EvidenceTier, string> = EVIDENCE_TIER_LABEL;
 
-/** 按登记时的证据强度分组统计结局；事后口径的样本单列，不与关注时口径合并。 */
+/** 按登记时的证据档位分组统计结局；事后口径的样本单列，不与关注时口径合并。 */
 export function buildOutcomeStats(outcomes: EventOutcomeRecord[]): OutcomeGroupStat[] {
-  return (['strong', 'medium', 'weak'] as EvidenceGradeValue[]).map((grade) => {
-    const rows = outcomes.filter((item) => item.grade === grade);
+  return OUTCOME_TIER_ORDER.map((tier) => {
+    // 历史快照（口径 v1）只有 grade: strong/medium/weak，没有 tier：归一后并入同一分组，
+    // 归一不了的（脏值）不参与统计，而不是默认落到某一档。
+    const rows = outcomes.filter(
+      (item) => (item.tier ?? normalizeOutcomeTier((item as { grade?: string }).grade)) === tier
+    );
     const confirmed = rows.filter((item) => item.verdict === 'confirmed').length;
     const refuted = rows.filter((item) => item.verdict === 'refuted').length;
     const undetermined = rows.filter((item) => item.verdict === 'undetermined').length;
     const determinate = confirmed + refuted;
     const gateMet = determinate >= OUTCOME_GATE_PER_GROUP;
     return {
-      grade,
-      label: GRADE_LABEL[grade],
+      tier,
+      label: TIER_LABEL[tier],
       labeled: rows.length,
       confirmed,
       refuted,
@@ -127,8 +145,8 @@ export function prospectiveOutcomes(outcomes: EventOutcomeRecord[]): EventOutcom
 }
 
 export const RESEARCH_PROTOCOL = {
-  version: 'v6',
-  effectiveAt: '2026-11-23',
+  version: 'v7',
+  effectiveAt: '2026-12-12',
   question: '登记关注时所见的证据强度，能否预测这个事件之后被证实还是被推翻？',
   unit: '一个被关注的事件 + 两条独立盲判定。',
   outcome: '被证实：后续出现独立来源确认核心说法成立；被推翻：核心说法被否证或撤回；未有定论：窗口内没有确定结论。',
@@ -145,8 +163,8 @@ export const RESEARCH_PROTOCOL = {
     '只有一条判定、或判定相互冲突的样本（单列计数，不报比例）。',
   ],
   primary:
-    '主分析：强证据组与弱证据组的证实率之差；只用关注时快照、且经两位复核人一致裁决的样本；每组 ≥ 5 条确定结局才报告比例，比例附时间一致 95% 区间。',
-  secondary: '次要：中证据组的证实率、按领域分层后的方向是否一致。',
+    '主分析：已逐字核验组与单源组的证实率之差；只用关注时快照、且经两位复核人一致裁决的样本；每组 ≥ 5 条确定结局才报告比例，比例附时间一致 95% 区间。',
+  secondary: '次要：多源印证组的证实率、按领域分层后的方向是否一致。',
   stopping: '不设提前停止；样本不足时只累计，不下结论。',
   bias: [
     '盲评只保证界面与接口层面看不到对方的结论，不保证两人真的独立；同一人录两次时盲评无效；',
@@ -157,6 +175,7 @@ export const RESEARCH_PROTOCOL = {
     '赛季积分按胜负次数记：奖励的是持续出题与按时结算，不是更准；积分高不等于校准好，准确度只看 Brier 与区间。',
     'AAR 是自评：事后写"为什么"，容易把成功归给方法、把失败归给意外；它是个人学习记录，不进入主分析。',
     '30 天窗口是约定，不是自然边界。',
+    'v7 换了分组轴，而语料里还没有这条轴的高端：库内 815 条证据的 verification 全是 paraphrase，逐字命中 0 条（2026-12-12 实测）。所以「已逐字核验组」在核验闸门产出命中引句之前必然空仓，H2 会长期停在未采数，这不是样本不足，是上游还没有可核对的引文。',
   ],
 } as const;
 
@@ -185,6 +204,20 @@ export const RESEARCH_PROTOCOL_REVISIONS = [
     version: 'v6',
     note: '2026-11-23 起：新增立约检查单与 AAR 复盘卡——立约前须通过起飞前检查单的五项硬性核对；已结算契约可做四问行动后复盘（预期落差、为什么、保持、改进），一条契约写一次。两者都是过程记录，不改变主分析纳入条件。',
   },
+  {
+    version: 'v7',
+    note: '2026-12-12 起：证据分组改用共享证据轴（已逐字核验 / 多源印证 / 单源），删除案卷自造的 强/中/弱 判据。旧判据不看逐字核验、只看"来源数 + 官方文件 + 矛盾数"，实测与首页 A/B/C/D 在 6 组常见证据形态里 5 组互相打脸，同一事件可在案卷里是"最高档"、在首页里是"未逐字核对"。v1 口径的快照按 strong→多源印证、weak→单源 归一并入分组，归一不了的脏值不参与统计。本次改版时 event_outcome_reviews / shadow_judgments / prediction_contracts 均为 0 行，没有既有样本被追溯改档。',
+  },
+] as const;
+
+/** 口径表修订留痕：与协议版本同性质，改判据必须留一行。 */
+export const CALIBER_REVISIONS = [
+  { version: 'v1', effectiveAt: '2026-11-22', note: '首版口径表。' },
+  {
+    version: 'v2',
+    effectiveAt: '2026-12-12',
+    note: '「证据强度」一行改判：由 强/中/弱（≥3 源 + 官方文件 + 0 矛盾）改为共享证据轴（逐字核验 > 多源印证 > 单源）；相反证据退出定档，只单独标注。',
+  },
 ] as const;
 
 /**
@@ -199,9 +232,9 @@ export function hypothesisEntries(
 ): HypothesisEntry[] {
   const n = report.inclusion.included;
   const stats = buildOutcomeStats(prospectiveOutcomes(outcomes));
-  const strong = stats.find((item) => item.grade === 'strong');
-  const weak = stats.find((item) => item.grade === 'weak');
-  const h2Ready = Boolean(strong?.gateMet && weak?.gateMet);
+  const top = stats.find((item) => item.tier === 'verified');
+  const bottom = stats.find((item) => item.tier === 'single-source');
+  const h2Ready = Boolean(top?.gateMet && bottom?.gateMet);
   const prospective = prospectiveOutcomes(outcomes).length;
 
   return [
@@ -214,11 +247,12 @@ export function hypothesisEntries(
     },
     {
       id: 'H2',
-      statement: '关注时证据更强的事件，之后更可能被后续报道证实',
-      gate: `每组 ≥ ${OUTCOME_GATE_PER_GROUP} 条确定结局（强组 ${strong?.determinate ?? 0} / 弱组 ${weak?.determinate ?? 0}）；只计关注时快照、且两人一致裁决的样本`,
-      status: h2Ready ? 'ready' : prospective > 0 ? 'insufficient' : 'untracked',
-      detail:
-        prospective > 0
+      statement: `关注时「${EVIDENCE_TIER_LABEL.verified}」的事件，比「${EVIDENCE_TIER_LABEL['single-source']}」的事件之后更可能被后续报道证实`,
+      gate: `每组 ≥ ${OUTCOME_GATE_PER_GROUP} 条确定结局（${EVIDENCE_TIER_LABEL.verified}组 ${top?.determinate ?? 0} / ${EVIDENCE_TIER_LABEL['single-source']}组 ${bottom?.determinate ?? 0}）；只计关注时快照、且两人一致裁决的样本`,
+      status: h2Ready ? 'ready' : top?.labeled ? (prospective > 0 ? 'insufficient' : 'untracked') : 'untracked',
+      detail: !top?.labeled
+        ? `未采数：${EVIDENCE_TIER_LABEL.verified}组还没有任何登记快照。语料当前 0 条引文逐字命中（815 条证据全是转述），高端组只能等核验闸门产出命中引句。`
+        : prospective > 0
           ? `已裁决 ${prospective} 条结局（两人一致），达到每组 ${OUTCOME_GATE_PER_GROUP} 条确定结局前只累计，不报证实率。`
           : '还没有经两人一致裁决的结局。在下方给已关注的事件登记判定；每条需两位复核人各自独立登记。',
     },

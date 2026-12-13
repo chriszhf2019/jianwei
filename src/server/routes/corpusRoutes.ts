@@ -16,8 +16,12 @@ import {
   serverCorpus,
 } from "../corpus";
 import {
+  getArticleBody,
+  listVerifiedQuoteFingerprints,
+  mapVerifiedQuotesByArticle,
   persistCorpusEvents,
   queryArticlesPage,
+  slimArticleForList,
   recordAuditEvent,
   recordSourceRunResults,
   writeCoverageSnapshot,
@@ -38,6 +42,26 @@ import { annotateEnglishNews } from "../translate";
 export type RateLimiter = (req: Request, res: Response, next: () => void) => void;
 
 const GUEST_ARTICLE_LIMIT = Math.max(1, Math.min(50, Number(process.env.GUEST_ARTICLE_LIMIT || 4)));
+
+/**
+ * 给列表条目补上「已在来源页逐字命中过的原句」。
+ * 正文被截到 1200 字之后，界面靠正文撞指纹会撞不到（实测 C 档 524 → 386），
+ * 所以把结论本身随列表下发：每条最多 2 句、每句 240 字，500 条最坏 +240KB，
+ * 远小于它省下来的正文体积。读不到就原样返回，不影响接口可用性。
+ */
+function attachVerifiedQuotes(items: any[]): any[] {
+  let map: Map<string, string[]>;
+  try {
+    map = mapVerifiedQuotesByArticle();
+  } catch {
+    return items;
+  }
+  if (!map.size) return items;
+  return items.map((item) => {
+    const quotes = item?.id ? map.get(String(item.id)) : undefined;
+    return quotes && quotes.length ? { ...item, verifiedQuotes: quotes } : item;
+  });
+}
 
 /** 语料快照 / RSS / corpus 查询 / 设置 / AI 连通测试。 */
 export function registerCorpusRoutes(app: Express, applyRateLimit: RateLimiter): void {
@@ -281,9 +305,17 @@ export function registerCorpusRoutes(app: Express, applyRateLimit: RateLimiter):
 
     if (!NO_PERSIST) {
       const page = queryArticlesPage({ region, q, limit, offset });
+      // 每次请求都读一次库（549 条量级，实测 <1ms）；读失败时下发空数组，
+      // 让界面退回"未核验"，而不是拿旧结论冒充。
+      let verifiedQuoteFingerprints: string[] = [];
+      try {
+        verifiedQuoteFingerprints = listVerifiedQuoteFingerprints();
+      } catch {
+        verifiedQuoteFingerprints = [];
+      }
       if (page) {
         res.json({
-          corpus: page.items,
+          corpus: attachVerifiedQuotes(page.items),
           meta: {
             corpusSize: page.total,
             filteredTotal: page.filteredTotal,
@@ -291,6 +323,9 @@ export function registerCorpusRoutes(app: Express, applyRateLimit: RateLimiter):
             region: region || undefined,
             query: q || undefined,
             corpus: feedUrls().length > 0 ? "live" : page.total > 0 ? "runtime" : "empty",
+            // 已逐字核验的引文指纹（URL + 归一化引文）。随语料一起下发，
+            // 客户端在算事件树之前就能拿到，避免核验结果接不进现算的档位。
+            verifiedQuotes: verifiedQuoteFingerprints,
             demo: DEMO_DATA_ENABLED,
             guest: isGuest,
             guestArticleLimit: isGuest ? GUEST_ARTICLE_LIMIT : undefined,
@@ -319,7 +354,9 @@ export function registerCorpusRoutes(app: Express, applyRateLimit: RateLimiter):
     const sorted = [...list].sort((a: any, b: any) => corpusSortTime(b) - corpusSortTime(a));
     const safeOffset = Math.min(offset, sorted.length);
     res.json({
-      corpus: sorted.slice(safeOffset, safeOffset + limit), // 最新在前，支持 offset 分页
+      corpus: attachVerifiedQuotes(
+        sorted.slice(safeOffset, safeOffset + limit).map(slimArticleForList)
+      ), // 最新在前，支持 offset 分页（正文按需取，见 GET /api/article/:id/body）
       meta: {
         corpusSize: serverCorpus.length,
         filteredTotal: sorted.length,
@@ -333,6 +370,16 @@ export function registerCorpusRoutes(app: Express, applyRateLimit: RateLimiter):
         offset: safeOffset,
         limit,
         hasMore: isGuest ? false : safeOffset + limit < sorted.length,
+        // 不落盘模式也要下发这个字段（哪怕是空数组）：
+        // 浏览器端 useCorpusStore 按「meta.verifiedQuotes 是不是数组」决定要不要 hydrate
+        // 索引，缺字段会让上一次请求留下的结论继续生效，界面档位无法归零。
+        verifiedQuotes: (() => {
+          try {
+            return listVerifiedQuoteFingerprints();
+          } catch {
+            return [];
+          }
+        })(),
         generatedAt: new Date().toISOString(),
       },
     });
@@ -356,6 +403,24 @@ export function registerCorpusRoutes(app: Express, applyRateLimit: RateLimiter):
       secretStorage: secretStorageMode(),
     };
   }
+
+  /**
+   * 按需取一篇文章的完整正文。
+   * 列表页只下发前 1200 字（生产补正文后 500 条一页 = 3.37MB，移动端与缓存都白扛），
+   * 需要看全文的界面调这个接口，一次一篇。
+   */
+  app.get("/api/article/:articleId/body", applyRateLimit, (req, res) => {
+    const articleId = String(req.params.articleId || "").trim();
+    const stored = getArticleBody(articleId);
+    if (stored && stored.chars > 0) {
+      res.setHeader("Cache-Control", "private, max-age=300");
+      return res.json({ ok: true, articleId, ...stored });
+    }
+    const memory = serverCorpus.find((a: any) => String(a?.id) === articleId);
+    const content = typeof memory?.content === "string" ? memory.content : "";
+    if (!content) return res.json({ ok: false, articleId, chars: 0, content: "" });
+    res.json({ ok: true, articleId, content, chars: content.length, title: String(memory?.title || ""), sourceUrl: String(memory?.sourceUrl || "") });
+  });
 
   app.get("/api/settings", (_req, res) => {
     res.setHeader("Cache-Control", "private, no-store");

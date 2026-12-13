@@ -2419,13 +2419,16 @@ test('evidenceProfile: 只按真实语料计算独立来源，AI 来源线索不
   assert.ok(profile.note.includes('不参与独立来源计数'));
 });
 
-test('evidenceProfile: 无链接且无发布时间时标为待核验', () => {
+test('evidenceProfile: 无链接且无发布时间时仍是单源，缺口指向查来源', () => {
+  // 判据收敛后没有第四种状态：链点不回去不是"证据档位"，而是可追溯性缺口。
   const profile = buildEvidenceProfile({
     id: 'x',
     title: '一条无法回到原文的消息',
     sourceName: 'unknown.example',
   } as any, []);
-  assert.equal(profile.status, 'unverified');
+  assert.equal(profile.status, 'single-source');
+  assert.equal(profile.gap?.action, '查来源');
+  assert.ok(profile.note.includes('缺少原文链接'));
   assert.equal(profile.hasOriginalLink, false);
   assert.equal(profile.hasPublishedTime, false);
 });
@@ -7829,6 +7832,8 @@ test('手机端语音对话：默认对话模式、全屏、微信内给出浏�
 // ── 语料质量体检 / 文本残留修复 / 结构台账 ────────────────────────────────
 import { normalizeFeedText, normalizeArticleTexts, hasTextResidue } from '../src/utils/feedText';
 import { qualityVerdicts, formatShare } from '../src/shared/corpusQuality';
+import { assessEvidence } from '../src/utils/evidenceGrade';
+import { evidenceGapHint } from '../src/components/common/EvidenceChip';
 import { diffColumns } from '../src/server/database/schemaLedger';
 
 test('实体残留：命中才处理，且重复处理幂等', () => {
@@ -7862,7 +7867,7 @@ test('质量体检：数据不足时不伪装成达标', () => {
   assert.ok(verdicts.every((item) => item.ok === false));
 
   const good = qualityVerdicts({
-    available: true, measuredAt: 'x', articles: 100, events: 90, claims: 200, evidence: 480,
+    available: true, measuredAt: 'x', articles: 100, events: 90, eventsDormant: 0, claims: 200, evidence: 480,
     quoteVerified: 300, quoteUnverified: 180, verifiedEvidenceShare: 0.625, aiClaims: 160,
     aiClaimShare: 0.8, evidencePerClaim: 2.4, loopClosedCount: 3, openContracts: 5,
     windowDays: 14, windowArticles: 80, distinctSources: 12, topSource: 'SEC', topSourceShare: 0.22,
@@ -7873,7 +7878,7 @@ test('质量体检：数据不足时不伪装成达标', () => {
 
   // 当前语料的真实形态：单源垄断 + 全确定性骨架，必须判为不达标
   const thin = qualityVerdicts({
-    available: true, measuredAt: 'x', articles: 6590, events: 4083, claims: 4131, evidence: 4131,
+    available: true, measuredAt: 'x', articles: 6590, events: 4083, eventsDormant: 1200, claims: 4131, evidence: 4131,
     quoteVerified: 4, quoteUnverified: 4127, verifiedEvidenceShare: 4 / 4131, aiClaims: 0,
     aiClaimShare: 0, evidencePerClaim: 1, loopClosedCount: 0, openContracts: 0,
     windowDays: 14, windowArticles: 3061, distinctSources: 12, topSource: 'ithome.com', topSourceShare: 0.81,
@@ -7887,7 +7892,7 @@ test('偏食判定按新近窗口，不被归档均值洗白', () => {
   // 2026-12-12 实测到的形态：清完历史积压后归档口径 23.1%，但近 14 天仍 38.7% 单一来源。
   // 判定必须跟用户实际看到的窗口走，否则面板会给出一个首页仍在刷屏的绿色勾。
   const skewed = qualityVerdicts({
-    available: true, measuredAt: 'x', articles: 1735, events: 4146, claims: 4195, evidence: 1302,
+    available: true, measuredAt: 'x', articles: 1735, events: 4146, eventsDormant: 0, claims: 4195, evidence: 1302,
     quoteVerified: 0, quoteUnverified: 1302, verifiedEvidenceShare: 0, aiClaims: 0,
     aiClaimShare: 0, evidencePerClaim: 0.31, loopClosedCount: 0, openContracts: 0,
     windowDays: 14, windowArticles: 1033, distinctSources: 17, topSource: 'ithome.com', topSourceShare: 0.387,
@@ -7937,6 +7942,21 @@ test('单源入库配额：按新鲜度裁剪，不限模式与缺时间戳都�
 // ── 预测账本合并（服务端真源）────────────────────────────────────────────
 import { mergePredictionLedger, ledgerIssueSummary } from '../src/shared/predictionLedger';
 import type { PredictionContract } from '../src/types';
+
+/**
+ * 测试隔离（2026-12-12）
+ *
+ * 这套件过去靠「先设 JIANWEI_DB_FILE、再动态 import 数据库模块」来切库，
+ * 而 connection.ts 把路径定格在模块加载时刻——导入顺序一变，整套数据库测试
+ * 就会直接写进生产库。库里现在还能看到后果：actor='unit-test' 的审计行，
+ * 以及 2026-10-19 建下的 editor-test / admin-test 测试用户。
+ *
+ * 路径改为运行时解析后，只要在这里先把 env 定好，后续任何模块何时加载都无关；
+ * JIANWEI_UNIT_TEST 让 openDatabase() 自己拒绝仓库内的默认库。
+ */
+process.env.JIANWEI_UNIT_TEST = '1';
+const UNIT_DB_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jianwei-unit-'));
+process.env.JIANWEI_DB_FILE = path.join(UNIT_DB_DIR, 'corpus.db');
 
 const baseContract = (over: Record<string, unknown> = {}): PredictionContract => ({
   id: 'c-1',
@@ -8021,4 +8041,1152 @@ test('单源配额按天换算，不随调度间隔漂移', async () => {
   // 显式每轮值优先（测试与临时放宽用）
   assert.equal(resolveIntakeCap({ JIANWEI_FEED_INTAKE_CAP: '25' }), 25);
   assert.equal(resolveIntakeCap({ JIANWEI_FEED_INTAKE_CAP: '0' }), 0);
+});
+
+test('语料闸门：拦下落后进程的盖写，放行自己续写', async () => {
+  // 动态导入：connection.ts 在首次加载时就定格 DB_FILE，放在文件顶部会让
+  // 后面的数据库测试全部指向真实库（本套件已有此隐患，见 README 待办）。
+  const { DatabaseSync } = await import('node:sqlite');
+  const { claimFenceOn, parseFence } = await import('../src/server/database/corpusFence');
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)');
+
+  const first = claimFenceOn(db, 0, { revision: 1, writer: 'server:111', at: '2026-12-12T00:00:00Z', articles: 1249 });
+  assert.equal(first.ok, true, '库里没有闸门时应放行并建立基线');
+  assert.equal(first.firstRun, true);
+
+  const mine = claimFenceOn(db, 1, { revision: 2, writer: 'server:111', at: '2026-12-12T01:00:00Z', articles: 1300 });
+  assert.equal(mine.ok, true, '修订号对齐时同一进程应继续可写');
+
+  // 2026-12-12 的真实事故：外部清理把库改成 1249 篇后，
+  // 一个内存里仍是旧语料的进程试图按 6626 篇盖写。
+  const stale = claimFenceOn(db, 1, { revision: 2, writer: 'server:54754', at: '2026-12-12T02:00:00Z', articles: 6626 });
+  assert.equal(stale.ok, false, '落后于库内修订号时必须拒写');
+  assert.equal(stale.current?.revision, 2);
+  assert.equal(stale.current?.writer, 'server:111');
+
+  const afterRefusal = db.prepare("SELECT value FROM app_settings WHERE key = 'corpus_fence'").get() as { value: string };
+  assert.equal(JSON.parse(afterRefusal.value).articles, 1300, '拒写不得改动闸门状态');
+  db.close();
+});
+
+test('闸门解析对脏数据一律降级为无基线', async () => {
+  const { parseFence } = await import('../src/server/database/corpusFence');
+  assert.equal(parseFence(null), null);
+  assert.equal(parseFence(''), null);
+  assert.equal(parseFence('not json'), null);
+  assert.equal(parseFence('[]'), null);
+  assert.equal(parseFence('{"revision":"x"}'), null);
+  assert.equal(parseFence('{"revision":-3}'), null);
+  assert.deepEqual(parseFence('{"revision":3,"writer":"script:source-retention","at":"t","articles":1249}'), {
+    revision: 3, writer: 'script:source-retention', at: 't', articles: 1249,
+  });
+});
+
+test('测试隔离：数据库路径落在临时目录，且守卫会拦住生产库', async () => {
+  const { databaseFile, openDatabase } = await import('../src/server/database/connection');
+  const file = databaseFile();
+  // macOS 上 os.tmpdir() 是 /var/…，realpath 会变成 /private/var/…，
+  // 因此只按 path.resolve(os.tmpdir()) 比较，不做 realpath。
+  assert.ok(
+    path.resolve(file).startsWith(path.resolve(os.tmpdir())),
+    `测试库应在临时目录，实际 ${file}`
+  );
+  assert.notEqual(path.resolve(file), path.resolve(path.join(process.cwd(), 'data', 'corpus.db')));
+
+  // 守卫本身要能被验证：指回仓库默认库时必须抛错，且抛在开库之前。
+  const previous = process.env.JIANWEI_DB_FILE;
+  process.env.JIANWEI_DB_FILE = path.join(process.cwd(), 'data', 'corpus.db');
+  try {
+    assert.throws(() => openDatabase(), /单测隔离被绕过/);
+  } finally {
+    process.env.JIANWEI_DB_FILE = previous;
+  }
+});
+
+// ── 证据判据收敛（2026-12-12）───────────────────────────────────────────
+// 站内原有三套并行判据，实测 6 组常见证据形态里 5 组互相打脸：同一事件在首页是
+// 「B 多源未逐字核对」、在案卷是「强 · 已是本系统最高档」。以下测试锁住合并结果，
+// 任何一处重新自建判据都会被这里拦住。
+
+function gradeFixtureBundle(input: {
+  independentSources: number;
+  quoteVerified?: number;
+  contradictions?: number;
+  official?: boolean;
+  generatedBy?: string;
+}) {
+  const quoteCount = input.quoteVerified ?? 0;
+  const evidence = [
+    ...Array.from({ length: quoteCount }, (_, i) => ({
+      id: `q${i}`,
+      relation: 'supports',
+      sourceType: input.official ? 'official_statement' : 'reported_media',
+      sourceName: `src-q${i}`,
+      verification: 'quote_verified',
+    })),
+    {
+      id: 'p0',
+      relation: input.contradictions ? 'contradicts' : 'supports',
+      sourceType: input.official ? 'primary_document' : 'reported_media',
+      sourceName: 'src-p0',
+      verification: 'paraphrase',
+    },
+  ];
+  return {
+    event: {
+      id: 'evt_grade',
+      canonicalTitle: '判据收敛用例',
+      independentSourceCount: input.independentSources,
+      delta: {
+        newFacts: [],
+        changedFacts: [],
+        contradictions: Array.from({ length: input.contradictions ?? 0 }, (_, i) => `相反说法 ${i}`),
+        missingEvidence: [],
+      },
+    },
+    articles: [],
+    claims: [{ id: 'c1', text: '某主张', verdict: 'supported', generatedBy: input.generatedBy ?? 'model' }],
+    evidence,
+  } as any;
+}
+
+test('判据收敛：六组常见证据形态只有一种说法', async () => {
+  const { eventEvidenceGrade } = await import('../src/utils/evidenceGrade');
+  const { buildCaseEvidence } = await import('../src/utils/eventCase');
+
+  const cases: Array<[string, Parameters<typeof gradeFixtureBundle>[0], string, string]> = [
+    ['2 家独立源 + 1 条逐字引文', { independentSources: 2, quoteVerified: 1 }, 'verified', 'A'],
+    ['3 家独立源 + 官方文件，无逐字引文', { independentSources: 3, official: true }, 'corroborated', 'B'],
+    ['2 家独立源，无官方文件', { independentSources: 2 }, 'corroborated', 'B'],
+    ['1 家源但有逐字引文', { independentSources: 1, quoteVerified: 1 }, 'verified', 'C'],
+    ['3 家源 + 1 条相反证据', { independentSources: 3, contradictions: 1 }, 'corroborated', 'B'],
+    ['1 家源，无任何核验', { independentSources: 1 }, 'single-source', 'D'],
+  ];
+
+  for (const [name, fixture, tier, letter] of cases) {
+    const bundle = gradeFixtureBundle(fixture);
+    const home = eventEvidenceGrade(bundle);
+    const caseFile = buildCaseEvidence(bundle);
+    assert.equal(home.tier, tier, `${name}：首页档位应为 ${tier}`);
+    assert.equal(home.grade, letter, `${name}：字母档应为 ${letter}`);
+    // 关键回归：案卷不得再给出与首页不同的档位
+    assert.equal(caseFile.tier, home.tier, `${name}：案卷与首页档位不一致`);
+    assert.equal(caseFile.grade, home.grade, `${name}：案卷与首页字母档不一致`);
+  }
+
+  // 最难看的那一组：3 家独立源 + 官方文件但引文未逐字核对，旧案卷会宣称"最高档"
+  const officialOnly = buildCaseEvidence(gradeFixtureBundle({ independentSources: 3, official: true }));
+  assert.ok(!officialOnly.upgrade.includes('最高档'), '未到顶时不得自称最高档');
+  assert.ok(officialOnly.upgrade.includes('核对原文'), '缺口应指向逐字核对，而不是找官方文件');
+  assert.equal(officialOnly.inventory.officialCount, 1, '一手文件数仍作为清单保留');
+});
+
+test('判据收敛：案卷不再有第二套判据函数', async () => {
+  const eventCase = (await import('../src/utils/eventCase')) as Record<string, unknown>;
+  assert.equal(eventCase.buildEvidenceGrade, undefined, '案卷引擎已删除，不得重新导出');
+  assert.equal(typeof eventCase.buildCaseEvidence, 'function');
+  assert.equal(typeof eventCase.buildEvidenceInventory, 'function');
+});
+
+test('判据收敛：徽标不因媒体档案升档', async () => {
+  const { buildEvidenceProfile } = await import('../src/utils/evidenceProfile');
+  const article: any = {
+    id: 'art_tier_a',
+    title: '某官方部门发布公告',
+    sourceName: '人民网',
+    sourceUrl: 'https://people.com.cn/n1/2026/1212/c1004-00000000.html',
+    sourceCount: 1,
+    publishedAt: '2026-12-12T02:00:00Z',
+    sortTime: Date.parse('2026-12-12T02:00:00Z'),
+    evidenceChain: [],
+  };
+  const profile = buildEvidenceProfile(article, [article]);
+  assert.equal(profile.status, 'single-source', 'A 档官方媒体单源仍是单源，名气不参与定档');
+  assert.equal(profile.mediaTier, 'A', '媒体档案仍作为信源信息返回');
+  assert.ok(profile.note.includes('不参与证据定档'), 'tooltip 要说清档案为什么不升档');
+  assert.ok(!profile.title.includes('已登记媒体档案'), '旧状态词不得再出现');
+});
+
+test('判据收敛：逐字核验谓词与旧档位词归一', async () => {
+  const { isVerbatimQuote, tierFromLegacyGrade, EVIDENCE_TIER_LABEL } = await import(
+    '../src/shared/judgmentVocabulary'
+  );
+  assert.equal(isVerbatimQuote({ verification: 'quote_verified' }), true);
+  assert.equal(isVerbatimQuote({ verificationStatus: 'quote_verified' }), true, '文章级链用 verificationStatus');
+  assert.equal(isVerbatimQuote({ verification: 'verified' }), true, '历史别名仍算命中');
+  assert.equal(isVerbatimQuote({ verification: 'paraphrase' }), false, '转述不算逐字命中');
+  assert.equal(isVerbatimQuote({ verification: 'linked' }), false);
+  assert.equal(isVerbatimQuote({}), false);
+
+  assert.equal(tierFromLegacyGrade('strong'), 'corroborated');
+  assert.equal(tierFromLegacyGrade('medium'), 'corroborated');
+  assert.equal(tierFromLegacyGrade('weak'), 'single-source');
+  assert.equal(tierFromLegacyGrade('脏值'), null, '归一不了的脏值必须为 null，不得默认落某一档');
+  // 分组名只有一份中文
+  assert.equal(EVIDENCE_TIER_LABEL.verified, '已逐字核验');
+});
+
+test('判据收敛：结局分组按共享证据轴，旧快照归一', async () => {
+  const { buildOutcomeStats, OUTCOME_GATE_PER_GROUP } = await import('../src/utils/researchLedger');
+  const record = (tier: string, verdict: string) =>
+    ({ eventId: tier + verdict, title: 't', verdict, labeledAt: '', observedAt: '2026-12-01', tier, sourceCount: 1, contradictionCount: 0, snapshotTiming: 'follow', caliberVersion: 'v2' } as any);
+  const legacy = { ...record('x', 'confirmed'), tier: undefined, grade: 'strong' } as any;
+  const stats = buildOutcomeStats([
+    record('verified', 'confirmed'),
+    record('single-source', 'refuted'),
+    legacy,
+  ]);
+  assert.deepEqual(stats.map((row) => row.tier), ['verified', 'corroborated', 'single-source']);
+  assert.equal(stats[0].labeled, 1);
+  assert.equal(stats[1].labeled, 1, '口径 v1 的 strong 快照应归入多源印证组');
+  assert.equal(stats[1].confirmRate, null, `未达每组 ${OUTCOME_GATE_PER_GROUP} 条门槛不报比例`);
+  assert.equal(stats[2].label, '单源');
+});
+
+// ── 档位接进界面（2026-12-12）────────────────────────────────────────────
+
+test('首屏排序：先按证据档位，规则拼装一律靠后', async () => {
+  const { topEvents } = await import('../src/utils/todayPanorama');
+  const bundle = (id: string, independentSources: number, quoteVerified: number, generatedBy: string, articles = 3) => ({
+    event: {
+      id, canonicalTitle: `事件 ${id}`, summary: `摘要 ${id}`,
+      independentSourceCount: independentSources, state: 'changed',
+      firstSeenAt: '2026-12-1' + (id.length % 9) + 'T00:00:00Z',
+      delta: { newFacts: [], changedFacts: [], contradictions: [], missingEvidence: [] },
+    },
+    articles: Array.from({ length: articles }, (_, i) => ({ id: `${id}-a${i}`, title: `报道 ${i}`, sourceName: 'x.com' })),
+    claims: [{ id: `${id}-c1`, text: '主张', verdict: 'supported', generatedBy }],
+    evidence: Array.from({ length: quoteVerified }, (_, i) => ({ id: `${id}-e${i}`, relation: 'supports', verification: 'quote_verified' })),
+  } as any);
+
+  const single = bundle('s1', 1, 0, 'model');
+  const corroborated = bundle('co1', 3, 0, 'model');
+  const verifiedMulti = bundle('va1', 2, 1, 'model');
+  const verifiedSingle = bundle('vs1', 1, 1, 'model');
+  const ruleMade = bundle('ru1', 9, 9, 'deterministic', 3); // 证据最好但没人负责
+
+  const order = topEvents([single, corroborated, verifiedMulti, verifiedSingle, ruleMade]).map((b: any) => b.event.id);
+  assert.deepEqual(order, ['va1', 'vs1', 'co1', 's1', 'ru1'], `档位优先排序失败：${order.join(',')}`);
+  // 同档内仍按热度：verifiedSingle 只有 1 源 3 篇，排在 2 源之后是档位，不是热度
+  assert.ok(order.indexOf('ru1') === order.length - 1, '无责任主体的条目必须垫底');
+});
+
+test('首屏徽标：面板不再自带档位配色，一律走 EvidenceChip', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+  const chip = read('src/components/common/EvidenceChip.tsx');
+  assert.ok(chip.includes('LETTER_TONE'), '档位配色应集中定义在 EvidenceChip');
+  assert.ok(chip.includes('EVIDENCE_TIER_LABEL') || chip.includes('tierLabel'), '徽标文字必须取共享词表');
+  for (const rel of ['src/components/home/TodayPanorama.tsx', 'src/components/home/WorldSituationBoard.tsx']) {
+    const src = read(rel);
+    assert.ok(src.includes('EvidenceChip'), `${rel} 应使用共享徽标`);
+    // 允许 A–D 图例与分布条按字母着色（那是刻度），不允许按某个事件的档位现拼配色
+    assert.ok(!/GRADE_META\[[\w.]+\.grade\]\.color/.test(src), `${rel} 仍在按事件现拼档位配色`);
+  }
+  // 文章级徽标也必须走同一引擎，不得自己排颜色
+  const badge = read('src/components/common/EvidenceBadge.tsx');
+  assert.ok(badge.includes('assessEvidence') && badge.includes('EvidenceChip'), '文章级徽标未复用唯一引擎');
+});
+
+test('两轴各说各话：规则拼装的单源事件仍要提示「查来源」', () => {
+  // 2026-12-12 实测：库里 549 条活跃主张 generated_by 全是 deterministic。
+  // 若徽标只取主行动 gap，首屏每一张事件卡的下一步都会写成「看生成依据」，
+  // 「查来源 / 核对原文」一次都出不来——所以证据轴缺口必须单独暴露。
+  const ruleSingle = assessEvidence({ independentSources: 1, quoteVerified: 0, provenance: 'rule' });
+  assert.equal(ruleSingle.gap?.action, '看生成依据', '主行动仍指向缺责任主体');
+  assert.equal(ruleSingle.evidenceGap?.action, '查来源', '证据轴缺口不能被第二轴顶掉');
+  assert.equal(evidenceGapHint(ruleSingle), '查来源 →');
+
+  const ruleVerified = assessEvidence({ independentSources: 3, quoteVerified: 2, provenance: 'rule' });
+  assert.equal(ruleVerified.evidenceGap, null, '证据轴到顶时不再给证据缺口');
+  assert.equal(ruleVerified.gap?.action, '看生成依据', '第二轴的提示仍然保留');
+
+  const modelCorroborated = assessEvidence({ independentSources: 3, quoteVerified: 0, provenance: 'model' });
+  assert.equal(modelCorroborated.gap?.action, '核对原文');
+  assert.equal(modelCorroborated.evidenceGap?.action, '核对原文', '有责任主体时两轴给出同一句');
+});
+
+// ── 证据环接通（2026-12-12）─────────────────────────────────────────────
+
+test('核验状态：转述没命中不得记成被证伪', async () => {
+  const { storedStatusFor } = await import('../src/server/quoteVerification');
+  assert.equal(storedStatusFor('quote_not_found', 'paraphrase'), 'paraphrase', '本来就标为转述，未命中只是维持转述');
+  assert.equal(storedStatusFor('quote_not_found', 'linked'), 'quote_not_found', '声称逐字却没命中，才记被证伪');
+  assert.equal(storedStatusFor('quote_verified', 'paraphrase'), 'quote_verified', '命中就升级，与前态无关');
+  assert.equal(storedStatusFor('blocked', 'paraphrase'), 'blocked');
+  assert.equal(storedStatusFor('quote_too_short', null), 'quote_too_short');
+});
+
+test('核验候选必须包含 paraphrase（库里唯一存在的状态）', async () => {
+  const { VERIFIABLE_STATUSES } = await import('../src/server/database/evidenceVerification');
+  assert.ok(VERIFIABLE_STATUSES.includes('paraphrase'), '此前候选只有 linked/unverified，549 条全被漏掉');
+  assert.ok(VERIFIABLE_STATUSES.includes('linked'));
+});
+
+test('引文指纹：两端同口径，标点与大小写不影响命中', async () => {
+  const { quoteFingerprint, quoteAppearsVerbatim, normalizeQuoteForMatch } = await import('../src/shared/quoteMatch');
+  assert.equal(quoteFingerprint('https://a.com', '良率达标'), quoteFingerprint('https://a.com/', '良率达标'));
+  assert.notEqual(quoteFingerprint('https://a.com', '良率达标'), quoteFingerprint('https://b.com', '良率达标'));
+  assert.equal(
+    quoteFingerprint('https://a.com', '「良率达标」，只是入场券'),
+    quoteFingerprint('https://a.com', '良率达标只是入场券'),
+    '归一化去掉标点空白后应得到同一指纹'
+  );
+  // 逐字判定门槛是归一化后 12 字（服务端同一条规则），所以用整句
+  assert.equal(quoteAppearsVerbatim('中试线良率达标只是入场券', '中试线 良率达标，只是入场券'), true);
+  assert.equal(quoteAppearsVerbatim('完全不同的页面内容，这里没有任何引用', '中试线良率达标只是入场券'), false);
+  assert.equal(quoteAppearsVerbatim('一个短词 良率', '良率'), false, '过短引文不做逐字判定');
+  assert.equal(normalizeQuoteForMatch('A&amp;B 20&#x27;'), 'ab20');
+});
+
+test('证据环接通：核验结论能抬升界面档位', async () => {
+  const { setVerifiedQuoteFingerprints } = await import('../src/shared/verifiedQuoteIndex');
+  const { quoteFingerprint } = await import('../src/shared/quoteMatch');
+  const { buildEventBundles } = await import('../src/utils/decisionWorkflow');
+  const { eventEvidenceGrade } = await import('../src/utils/evidenceGrade');
+
+  const url = 'https://example.com/a';
+  const article: any = {
+    id: 'art_loop', title: '某公司宣布扩产', summary: '中试线良率达标只是入场券',
+    sourceName: 'example.com', sourceUrl: url, sourceCount: 1,
+    publishedAt: '2026-12-10T02:00:00Z', sortTime: Date.parse('2026-12-10T02:00:00Z'),
+    category: '科技', tags: [], isExternal: true,
+  };
+
+  try {
+    setVerifiedQuoteFingerprints([]);
+    const cold = eventEvidenceGrade(buildEventBundles([article] as any)[0]);
+    assert.equal(cold.tier, 'single-source', '没有核验结论时不假装已核验');
+    assert.equal(cold.quoteVerified, 0);
+
+    setVerifiedQuoteFingerprints([quoteFingerprint(url, article.summary)]);
+    const warm = eventEvidenceGrade(buildEventBundles([article] as any)[0]);
+    assert.equal(warm.tier, 'verified', '来源页逐字命中后档位必须升上来');
+    assert.equal(warm.grade, 'C', '单源 + 已逐字核验 = C');
+    assert.equal(warm.quoteVerified, 1);
+  } finally {
+    setVerifiedQuoteFingerprints([]);
+  }
+});
+
+// ── 入库闸门（2026-12-12）──────────────────────────────────────────────
+
+test('闸门候选：摘要、标题与证据链引文都参与对齐，按归一化去重', async () => {
+  const { candidateQuotes } = await import('../src/server/evidenceGate');
+  const list = candidateQuotes({
+    summary: '中试线良率达标只是入场券',
+    title: '某公司宣布扩产',
+    evidenceChain: [
+      { quote: '中试线 良率达标，只是入场券' },
+      { sourceFact: '管理层在电话会上说产能将在明年释放' },
+      { quote: '   ' },
+    ],
+  });
+  assert.equal(list.length, 3, '摘要与标题各一条，证据链里短空白被丢弃');
+  assert.deepEqual(list.map((item) => item.from), ['summary', 'title', 'chain'], '同一句话归一化后只留先出现的那条');
+});
+
+test('闸门判定：命中才留证，未命中不得改状态也不得记成错引', async () => {
+  const { gateArticleEvidence } = await import('../src/server/evidenceGate');
+  const { quoteFingerprint } = await import('../src/shared/quoteMatch');
+  const url = 'https://unit.test/gate/a';
+  const article: any = {
+    id: 'unit_gate_a', sourceUrl: url,
+    summary: '中试线良率达标只是入场券，管理层在电话会上说',
+    title: '某公司宣布扩产',
+  };
+  const inspection: any = {
+    status: 'verified_quote', requestedUrl: url,
+    pageText: '别的内容。' + article.summary + '。后面的段落与此无关，仅用于把正文长度撑到可判定的规模之上，避免被判为抓取不完整。'.repeat(20),
+  };
+  const hit = gateArticleEvidence(article, inspection, { persist: false });
+  assert.equal(hit.aligned.length, 1, '摘要在正文里逐字命中');
+  assert.equal(hit.aligned[0].from, 'summary');
+  assert.equal(hit.aligned[0].fingerprint, quoteFingerprint(url, article.summary), '指纹与共享层同口径');
+  assert.equal(hit.deferred.length, 0, '标题归一化后不足 12 字，不进判定');
+  assert.equal(hit.skippedShort, 1, '过短引文计入 skippedShort，不静默丢弃');
+  assert.ok(!/quote_not_found/.test(JSON.stringify(hit.aligned)), '命中项不带否定结论');
+
+  // 正文完全不同：只登记待核验，绝不写 quote_not_found（转述句没声称原文有此句）
+  const miss = gateArticleEvidence({ ...article, summary: ' entirely unrelated summary 完全不同的引文内容' }, {
+    ...inspection, pageText: '这里没有任何与引文相关的文字。'.repeat(60),
+  }, { persist: false });
+  assert.equal(miss.aligned.length, 0, '未命中一条也不许留证');
+  assert.ok(miss.deferred.length >= 1);
+  assert.ok(miss.deferred.every((item) => item.status !== 'quote_verified'), '未命中的状态只可能是待核验/受阻/未找到');
+
+  // 没有原文链接 / 没有正文，一律不动
+  assert.equal(gateArticleEvidence({ ...article, sourceUrl: '' }, inspection, { persist: false }).aligned.length, 0);
+  assert.equal(gateArticleEvidence(article, null, { persist: false }).aligned.length, 0);
+});
+
+test('入库闸门接通数据库：不等调度器，指纹当场就能下发给界面', async () => {
+  const { applyEvidenceGate } = await import('../src/server/evidenceGate');
+  const { openDatabase } = await import('../src/server/database/connection');
+  const { listVerifiedQuoteFingerprints } = await import('../src/server/database/verifiedQuotes');
+  const { quoteFingerprint } = await import('../src/shared/quoteMatch');
+  const { isQuoteVerified, setVerifiedQuoteFingerprints } = await import('../src/shared/verifiedQuoteIndex');
+
+  const url = 'https://unit.test/gate/landed';
+  const quote = '中试线良率达标只是入场券，管理层在电话会上补充说明';
+  const article: any = { id: 'unit_gate_land', sourceUrl: url, summary: quote, title: '某公司宣布扩产' };
+  const evidenceId = 'evd_unit_gate_land';
+  const db = openDatabase();
+  const now = new Date().toISOString();
+  const cleanup = () => {
+    const d = openDatabase();
+    try {
+      d.prepare('DELETE FROM evidence WHERE id = ?').run(evidenceId);
+      d.prepare('DELETE FROM source_checks WHERE source_url = ?').run(url);
+    } finally { d.close(); }
+  };
+  try {
+    cleanup();
+    db.prepare(
+      `INSERT INTO evidence (id, event_id, article_id, relation, source_type, source_name, source_url, quote, verification, active, payload, created_at, updated_at)
+       VALUES (?, ?, ?, 'context', 'reported_media', 'unit.test', ?, ?, 'paraphrase', 1, '{}', ?, ?)`
+    ).run(evidenceId, 'evt_unit_gate', article.id, url, quote, now, now);
+    db.close();
+
+    const pageText = '开头。' + quote + '。结尾。' + '这是一段用于把正文撑到可判定规模的补充文字。'.repeat(40);
+    const result = applyEvidenceGate(article, { status: 'verified_quote', requestedUrl: url, pageText }, { checkedBy: 'ingest' });
+    assert.equal(result.outcome.aligned.length, 1, '摘要在抓到的正文里逐字命中');
+    assert.equal(result.rowsUpdated, 1, '入库时已抓到的证据行同步升档');
+
+    const check = openDatabase();
+    try {
+      const row = check.prepare('SELECT status, payload, page_text FROM source_checks WHERE source_url = ?').get(url) as any;
+      assert.ok(row, '闸门当场留下内容级凭证');
+      assert.equal(row.status, 'quote_verified');
+      assert.equal(row.page_text, pageText, '正文快照与结论一起存，供后续复用');
+      const payload = JSON.parse(row.payload);
+      assert.equal(payload.checkedBy, 'ingest', '结论标注是入库时对齐的，可与在线核验区分');
+      assert.equal(payload.quote, quote, 'payload 带引文原文，指纹索引才能只用凭证表');
+      assert.match(String(payload.note), /入库时按已抓取正文对齐/);
+      const stored = check.prepare('SELECT verification, note FROM evidence WHERE id = ?').get(evidenceId) as any;
+      assert.equal(stored.verification, 'quote_verified');
+    } finally { check.close(); }
+
+    const fps = listVerifiedQuoteFingerprints();
+    assert.ok(fps.includes(quoteFingerprint(url, quote)), '凭证未回写 evidence 也能进指纹索引（不等下一轮调度）');
+    // 走界面的真实顺序：meta 下发 → hydrate → 按 article.sourceUrl + 摘要查命中
+    setVerifiedQuoteFingerprints(fps);
+    assert.equal(isQuoteVerified(url, quote), true, '界面按同一口径命中');
+    assert.equal(isQuoteVerified(url, '这句话没有出现在任何快照里，纯粹为了反证'), false);
+  } finally {
+    setVerifiedQuoteFingerprints([]);
+    cleanup();
+  }
+});
+
+test('快照复用：整组引文都能靠旧快照证明命中才免抓，否则联网重取', async () => {
+  const { reusableSnapshot } = await import('../src/server/quoteVerification');
+  const { sourceCheckKey } = await import('../src/server/sourceVerification');
+  const { persistSourceCheck } = await import('../src/server/database/sourceChecks');
+  const { openDatabase } = await import('../src/server/database/connection');
+
+  const url = 'https://unit.test/gate/reuse';
+  const q1 = '第一条引文在这里逐字出现可以被快照证明';
+  const q2 = '第二条引文同样逐字出现在快照正文里面';
+  const pageText = (q1 + '，然后' + q2 + '。') + '补充正文，用于把长度撑到可判定规模。'.repeat(40);
+  const db = openDatabase();
+  const cleanup = () => {
+    const d = openDatabase();
+    try { d.prepare('DELETE FROM source_checks WHERE source_url = ?').run(url); } finally { d.close(); }
+  };
+  try {
+    cleanup();
+    db.close();
+    for (const quote of [q1, q2]) {
+      persistSourceCheck(sourceCheckKey(url, quote), {
+        status: 'quote_verified', requestedUrl: url, quote, fetchedAt: new Date().toISOString(), pageText,
+      });
+    }
+    assert.equal(reusableSnapshot(url, [q1, q2]), pageText, '两条都能逐字命中 → 复用快照，不重复抓取');
+    assert.equal(reusableSnapshot(url, [q1, '这条从未出现过的引文内容应当触发重新抓取']), null, '有一条对不上就整组联网重取，不拿旧快照判否定');
+    assert.equal(reusableSnapshot(url, []), null, '空引文不复用');
+    cleanup();
+    assert.equal(reusableSnapshot(url, [q1]), null, '没有凭证时不假装复用');
+  } finally {
+    cleanup();
+  }
+});
+
+test('闸门升档在界面可读：已核验的摘要句优先于未核验的正文抽取句', async () => {
+  const { setVerifiedQuoteFingerprints } = await import('../src/shared/verifiedQuoteIndex');
+  const { quoteFingerprint } = await import('../src/shared/quoteMatch');
+  const { buildEventBundles } = await import('../src/utils/decisionWorkflow');
+  const { eventEvidenceGrade } = await import('../src/utils/evidenceGrade');
+  const url = 'https://example.com/gate-priority';
+  const summary = '中试线良率达标只是入场券，管理层在电话会上补充说明';
+  const article: any = {
+    id: 'art_gate_priority', title: '某公司宣布扩产明年产能翻倍', summary,
+    sourceName: 'example.com', sourceUrl: url, sourceCount: 1,
+    publishedAt: '2026-12-10T02:00:00Z', sortTime: Date.parse('2026-12-10T02:00:00Z'),
+    category: '科技', tags: [], isExternal: true,
+    // 有全文时派生会去正文里抽逐字句；闸门对齐的是摘要句，二者不能互相顶掉
+    contentBasis: 'full_article',
+    content: '某公司宣布扩产明年产能翻倍，公司披露中试线良率达标只是入场券而已。' + '补充正文内容用于把长度撑到可判定规模。'.repeat(30),
+  };
+  try {
+    setVerifiedQuoteFingerprints([]);
+    const cold = eventEvidenceGrade(buildEventBundles([article] as any)[0]);
+    assert.notEqual(cold.tier, 'verified', '没有核验结论时不假装已核验');
+
+    setVerifiedQuoteFingerprints([quoteFingerprint(url, summary)]);
+    const bundle = buildEventBundles([article] as any)[0];
+    const warm = eventEvidenceGrade(bundle);
+    assert.equal(warm.tier, 'verified', '闸门对齐的摘要句让档位升上来');
+    assert.equal(warm.quoteVerified, 1);
+    const shown: any = bundle.evidence.find((item: any) => item.verification === 'quote_verified');
+    assert.ok(shown, '证据行应升到 quote_verified');
+    assert.equal(shown.quote, summary, '界面展示的引文就是被证明过的那句');
+  } finally {
+    setVerifiedQuoteFingerprints([]);
+  }
+});
+
+// ── 揭开阶梯（案卷式逐层解锁）────────────────────────────────────────────
+
+const ladderBundle = (over: Record<string, any> = {}): any => ({
+  event: {
+    id: 'evt_ladder',
+    canonicalTitle: '某公司宣布扩产',
+    independentSourceCount: over.independentSourceCount ?? 1,
+    delta: { contradictions: over.contradictions || [], missingEvidence: [] },
+    articleIds: ['a1'],
+  },
+  claims: [],
+  evidence: over.evidence || [],
+  articles: over.articles || [{ id: 'a1', title: '某公司宣布扩产', sourceName: 'example.com', sourceUrl: 'https://example.com/a1' }],
+});
+
+test('阶梯：单源未核对的事件停在第 1 层，第 4 层老实说"无从比对"', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  const ladder = revealLadder({
+    bundle: ladderBundle({
+      evidence: [
+        { id: 'e1', relation: 'supports', sourceName: 'example.com', sourceUrl: 'https://example.com/a1', quote: '这是一条入库摘要的转述引文内容', verification: 'paraphrase' },
+      ],
+    }),
+  });
+  assert.equal(ladder.level, 1, '只揭开了表象这一层');
+  assert.equal(ladder.steps[1].state, 'actionable');
+  assert.equal(ladder.steps[1].action, '查来源');
+  assert.equal(ladder.steps[2].state, 'actionable', '有原文链接可比对');
+  assert.equal(ladder.steps[2].action, '核对原文');
+  assert.equal(ladder.steps[3].state, 'empty', '一家在说，无从比对反方');
+  assert.equal(ladder.steps[3].action, undefined, '红线：查不到不许给出可点动作');
+  assert.match(ladder.steps[3].finding, /还不知道|没有可比对/);
+});
+
+test('阶梯：多源 + 逐字命中 = 揭开四层，且"未见反方"是比过的结论', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  const ladder = revealLadder({
+    bundle: ladderBundle({
+      independentSourceCount: 3,
+      evidence: [
+        { id: 'e1', relation: 'supports', sourceName: 'a.com', sourceUrl: 'https://a.com/1', quote: '来源页逐字出现的句子', verification: 'quote_verified' },
+      ],
+    }),
+  });
+  assert.equal(ladder.level, 4, '第 5 层要用户自己下判断，系统不能替他揭开');
+  assert.equal(ladder.steps[2].state, 'done');
+  assert.equal(ladder.steps[3].state, 'done');
+  assert.match(ladder.steps[3].finding, /比对后未见相反说法/);
+  assert.match(String(ladder.steps[3].detail), /不是"世界上没有反方"/, '否定结论要标明边界');
+  assert.equal(ladder.steps[4].state, 'actionable');
+  assert.equal(ladder.steps[4].action, '记下判断');
+});
+
+test('阶梯：有相反说法算已揭开，但不说成已证实', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  const ladder = revealLadder({
+    bundle: ladderBundle({
+      independentSourceCount: 2,
+      contradictions: ['另一家来源称产能并未投产'],
+      evidence: [
+        { id: 'e1', relation: 'supports', sourceName: 'a.com', sourceUrl: 'https://a.com/1', quote: '来源页逐字出现的句子内容', verification: 'quote_verified' },
+      ],
+    }),
+    contested: true,
+  });
+  assert.equal(ladder.steps[3].state, 'done');
+  assert.match(ladder.steps[3].finding, /相反说法/);
+  assert.match(ladder.steps[3].finding, /未当作已证实/, '有争议要标明未被当作已证实');
+  assert.doesNotMatch(ladder.steps[3].finding, /已澄清|不成立/);
+});
+
+test('阶梯红线：没有原文链接时第 3 层是"查不到"，不是"差一步"', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  const ladder = revealLadder({
+    bundle: ladderBundle({
+      evidence: [
+        { id: 'e1', relation: 'supports', sourceName: '未标注来源', quote: '没有出处的引文，只能当线索使用', verification: 'unverified' },
+      ],
+    }),
+  });
+  assert.equal(ladder.steps[2].state, 'empty');
+  assert.equal(ladder.steps[2].action, undefined);
+  assert.match(ladder.steps[2].finding, /无从做起|没有原文链接/);
+});
+
+test('阶梯不许跳层：后面查到也不能顶掉没查到的那层', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  const ladder = revealLadder({
+    bundle: ladderBundle({
+      independentSourceCount: 4,
+      // 4 家来源、比过没有反方（第 4 层成立），但没有一条逐字命中且无链接可比对
+      evidence: [{ id: 'e1', relation: 'supports', sourceName: 'a.com', quote: '无出处的转述引文内容若干', verification: 'unverified' }],
+    }),
+  });
+  assert.equal(ladder.steps[2].state, 'empty');
+  assert.equal(ladder.steps[3].state, 'done', '多源比对过，反方这层确实有结论');
+  assert.equal(ladder.level, 2, '层级只数从第 1 层起连续已揭开的');
+  assert.equal(ladder.next?.no, 3);
+});
+
+test('阶梯：用户已下判断时第 5 层才算揭开', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  const base = {
+    bundle: ladderBundle({
+      independentSourceCount: 2,
+      evidence: [{ id: 'e1', relation: 'supports', sourceName: 'a.com', sourceUrl: 'https://a.com/1', quote: '来源页逐字出现的句子内容', verification: 'quote_verified' }],
+    }),
+  };
+  const { revealLadder: fn } = await import('../src/utils/revealLadder');
+  assert.equal(fn(base).level, 4);
+  assert.equal(fn({ ...base, judged: true }).level, 5);
+  assert.equal(fn({ ...base, judged: true }).next, null);
+});
+
+test('阶梯：界面主数字用最深已揭开层，但缺口必须同时说出来', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  // 生产语料的真实形状：单源，但引文已逐字命中
+  const ladder = revealLadder({
+    bundle: ladderBundle({
+      independentSourceCount: 1,
+      evidence: [
+        { id: 'e1', relation: 'supports', sourceName: 'a.com', sourceUrl: 'https://a.com/1', quote: '来源页逐字出现的句子内容', verification: 'quote_verified' },
+      ],
+    }),
+  });
+  assert.equal(ladder.level, 1, '严格连续口径仍是 1（不许跳层）');
+  assert.equal(ladder.depth, 3, '但已查到的第 3 层不该被抹成没查到');
+  assert.deepEqual(ladder.holes, [2], '说 depth 的同时必须标明第 2 层还缺');
+  const weak = revealLadder({
+    bundle: ladderBundle({
+      independentSourceCount: 1,
+      evidence: [{ id: 'e1', relation: 'supports', sourceName: 'a.com', sourceUrl: 'https://a.com/1', quote: '还没比对的转述引文内容若干', verification: 'paraphrase' }],
+    }),
+  });
+  assert.equal(weak.depth, 1);
+  assert.deepEqual(weak.holes, [], '没有查到的层不会被算进缺口');
+});
+
+test('阶梯第 2 层：当事方一手来源不需要第二家转述，媒体转载才需要', async () => {
+  const { revealLadder } = await import('../src/utils/revealLadder');
+  const mk = (host: string, name: string): any => ladderBundle({
+    independentSourceCount: 1,
+    articles: [{ id: 'a1', title: '标题', sourceName: name, sourceUrl: `https://${host}/x` }],
+    evidence: [
+      { id: 'x', relation: 'supports', sourceName: name, sourceUrl: `https://${host}/x`, quote: '这一条引文还没逐字比对过内容', verification: 'paraphrase' },
+    ],
+  });
+  const openai = revealLadder({ bundle: mk('openai.com', 'openai.com') });
+  assert.equal(openai.steps[1].state, 'done', '公司一手发布，谁在说这一层有答案');
+  assert.match(openai.steps[1].finding, /当事方或原始出处/);
+  assert.match(String(openai.steps[1].detail), /粉饰/, '一手不等于可信，必须说清真实性看第 3 层');
+  assert.equal(openai.level, 2, '第 3 层还没核对，所以停在两层');
+
+  assert.equal(revealLadder({ bundle: mk('sec.gov', 'sec.gov') }).steps[1].state, 'done', '官方一手');
+  assert.equal(revealLadder({ bundle: mk('arxiv.org', 'arxiv.org') }).steps[1].state, 'done', '论文预印本是原始出处');
+  const media = revealLadder({ bundle: mk('ithome.com', 'ithome.com') });
+  assert.equal(media.steps[1].state, 'actionable', '媒体转述仍然需要第二家');
+  assert.equal(media.steps[1].action, '查来源');
+  const unknown = revealLadder({ bundle: mk('someone-unknown.example', 'someone-unknown.example') });
+  assert.equal(unknown.steps[1].state, 'actionable', '目录里没有的来源按转述处理，不擅自当一手');
+  // 行业专业媒体在登记表里可能标成 research 层级，但它不是当事方 —— 判据必须走 authority 而不是权威层级
+  for (const host of ['semiengineering.com', 'spectrum.ieee.org', 'insidehighered.com', 'technologyreview.com']) {
+    assert.equal(revealLadder({ bundle: mk(host, host) }).steps[1].state, 'actionable', `${host} 是专业媒体，不算一手发布`);
+  }
+});
+
+// ── 上游：正文补全队列与调度器 ──────────────────────────────────────────
+
+test('正文队列不得被已删除文章的幽灵行塞满', async () => {
+  const { ensureContentStats } = await import('../src/server/processingPipeline');
+  const { openDatabase } = await import('../src/server/database/connection');
+  const ghostA = 'unit-ghost-a';
+  const ghostB = 'unit-ghost-b';
+  const real = 'unit-ghost-real';
+  const ids = [ghostA, ghostB, real];
+  const wipe = () => {
+    const d = openDatabase();
+    try {
+      d.prepare('DELETE FROM article_content_stats WHERE article_id IN (?, ?, ?)').run(ghostA, ghostB, real);
+      d.prepare('DELETE FROM articles WHERE id = ?').run(real);
+    } finally { d.close(); }
+  };
+  wipe();
+  const db = openDatabase();
+  try {
+    db.prepare(
+      `INSERT INTO articles (id, sort_time, source_name, published_at, is_external, payload, updated_at)
+       VALUES (?, ?, 'unit.test', NULL, 1, '{}', ?)`
+    ).run(real, Date.now(), new Date().toISOString());
+    const insert = db.prepare(
+      `INSERT INTO article_content_stats
+         (article_id, payload_hash, content_length, content_basis, has_seven, sort_time, source_name, published_at, updated_at)
+       VALUES (?, '', 0, '', 0, ?, 'ghost.test', NULL, ?)`
+    );
+    const at = new Date().toISOString();
+    insert.run(ghostA, Date.now(), at);
+    insert.run(ghostB, Date.now(), at);
+  } finally {
+    db.close();
+  }
+  try {
+    ensureContentStats();
+    const check = openDatabase();
+    try {
+      const left = check
+        .prepare('SELECT COUNT(*) n FROM article_content_stats WHERE article_id IN (?, ?)')
+        .get(ghostA, ghostB) as { n: number | bigint };
+      assert.equal(Number(left.n), 0, '幽灵行必须被清掉，否则每轮额度全花在 not_found 上');
+      const realRow = check
+        .prepare('SELECT COUNT(*) n FROM article_content_stats WHERE article_id = ?')
+        .get(real) as { n: number | bigint };
+      assert.equal(Number(realRow.n), 1, '真实文章的快照不能被顺手删掉');
+    } finally {
+      check.close();
+    }
+  } finally {
+    wipe();
+  }
+});
+
+test('调度器每轮先补正文、再算事件快照（缓存按数组长度，反序会让正文晚一轮生效）', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/server/scheduler.ts', import.meta.url), 'utf-8');
+  const body = src.indexOf('backfillArticleBodies(');
+  const persist = src.indexOf('persistCorpusEvents(');
+  assert.ok(body > 0, '调度器必须自动补正文，否则 contentBasis=full_article 永远为零');
+  assert.ok(persist > 0 && body < persist, '正文补全要排在事件快照落库之前');
+  assert.match(src, /FEED_BODY_FETCH_PER_PASS/, '每轮额度要可用环境变量关掉/调整');
+});
+
+test('正文抓不到的文章要退出重试队列而不是反复占额度', async () => {
+  const { retryArticleExtraction } = await import('../src/server/processingPipeline');
+  const { openDatabase } = await import('../src/server/database/connection');
+  const ghost = 'unit-ghost-retry';
+  const db = openDatabase();
+  try {
+    db.prepare(
+      `INSERT INTO article_content_stats
+         (article_id, payload_hash, content_length, content_basis, has_seven, sort_time, source_name, published_at, updated_at)
+       VALUES (?, '', 0, '', 0, ?, 'ghost.test', NULL, ?)`
+    ).run(ghost, Date.now(), new Date().toISOString());
+  } finally {
+    db.close();
+  }
+  try {
+    const result = await retryArticleExtraction(ghost);
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'not_found');
+    const check = openDatabase();
+    try {
+      const left = check.prepare('SELECT COUNT(*) n FROM article_content_stats WHERE article_id = ?').get(ghost) as { n: number | bigint };
+      assert.equal(Number(left.n), 0, 'not_found 的文章要立刻从队列里消失');
+    } finally {
+      const d = openDatabase();
+      try { d.prepare('DELETE FROM article_content_stats WHERE article_id = ?').run(ghost); } finally { d.close(); }
+    }
+  } finally {
+    void 0;
+  }
+});
+
+test('列表页只下发截断正文，但保留真实字数与按需取全文的入口', async () => {
+  const { slimArticleForList, LIST_CONTENT_CHARS } = await import('../src/server/database/articles');
+  const long = slimArticleForList({ id: 'x', content: '正'.repeat(LIST_CONTENT_CHARS + 800) });
+  assert.equal(long.content.length, LIST_CONTENT_CHARS, '列表页正文截断到上限');
+  assert.equal(long.contentChars, LIST_CONTENT_CHARS + 800, '真实字数必须留着，否则界面会把有正文说成仅摘要');
+  const short = slimArticleForList({ id: 'y', content: '很短的正文' });
+  assert.equal(short.content, '很短的正文');
+  assert.equal(short.contentChars, 5);
+  assert.equal(slimArticleForList({ id: 'z' }).contentChars, undefined, '没正文的不加字段');
+  // 客户端判定依赖长度阈值：截断后仍要满足 localDeterministicBrief 的 >=400
+  assert.ok(LIST_CONTENT_CHARS >= 400, '截断上限不能低于"有正文"的判定阈值');
+  const fs = await import('node:fs');
+  const route = fs.readFileSync(new URL('../src/server/routes/corpusRoutes.ts', import.meta.url), 'utf-8');
+  assert.match(route, /app\.get\("\/api\/article\/:articleId\/body"/, '全文要能按需取回');
+});
+
+test('列表截断不能弄断证据环：已核验原句随列表下发', async () => {
+  const { buildEventBundles } = await import('../src/utils/decisionWorkflow');
+  const { eventEvidenceGrade } = await import('../src/utils/evidenceGrade');
+  const { LIST_CONTENT_CHARS } = await import('../src/server/database/articles');
+  const { quoteFingerprint } = await import('../src/shared/quoteMatch');
+  const { setVerifiedQuoteFingerprints } = await import('../src/shared/verifiedQuoteIndex');
+
+  const url = 'https://unit.test/slim/keep-evidence';
+  // 命中句刻意放在截断上限之后：正文一旦被截，extractVerbatimQuote 就再也取不到它
+  const hit = '中试线良率达标只是入场券，管理层在电话会上补充说明产能爬坡节奏';
+  const filler = '这是一段用来撑长度的背景叙述。';
+  const content = filler.repeat(Math.ceil((LIST_CONTENT_CHARS + 120) / filler.length)) + hit + '。';
+  const mkArticle = (extra: any = {}): any => ({
+    id: 'unit_slim_keep', title: '某公司宣布扩产明年产能翻倍',
+    summary: '某公司宣布扩产，明年产能翻倍',
+    content, contentBasis: 'full_article',
+    sourceName: 'unit.test', sourceUrl: url, sourceCount: 1, isExternal: true,
+    category: '科技', tags: [], date: new Date().toISOString(),
+    publishedAt: new Date().toISOString(), sortTime: Date.now(),
+    ...extra,
+  });
+  const slim = (a: any) => ({ ...a, content: a.content.slice(0, LIST_CONTENT_CHARS), contentChars: a.content.length });
+  assert.ok(content.indexOf(hit) > LIST_CONTENT_CHARS, '前置构造：命中句必须落在截断窗口之外');
+  setVerifiedQuoteFingerprints([quoteFingerprint(url, hit)]);
+
+  const slimOnly = buildEventBundles([slim(mkArticle())] as any)[0];
+  assert.notEqual(
+    slimOnly.evidence[0].verification, 'quote_verified',
+    '只截正文不补结论，来源页命中会掉回转述——这正是要防的回归'
+  );
+  assert.equal(eventEvidenceGrade(slimOnly).grade, 'D', '回归发生时档位确实从 C 掉到 D');
+
+  // 唯一的区别就是有没有 verifiedQuotes：正文截断后两次的输入完全相同
+  const withQuotes = buildEventBundles([slim(mkArticle({ verifiedQuotes: [hit] }))] as any)[0];
+  assert.equal(
+    withQuotes.evidence[0].verification, 'quote_verified',
+    '带上下发已核验原句后，档位不依赖能不能拿到全文'
+  );
+  assert.equal(withQuotes.evidence[0].quote, hit, '展示的引文就是被证明过的那句');
+  assert.equal(eventEvidenceGrade(withQuotes).grade, 'C', '档位与全量正文一致');
+  setVerifiedQuoteFingerprints([]);
+});
+
+test('已核验原句按文章取回：每篇最多 2 条、太短的不发', async () => {
+  const { openDatabase } = await import('../src/server/database/connection');
+  const { mapVerifiedQuotesByArticle, listVerifiedQuoteFingerprints } = await import('../src/server/database/verifiedQuotes');
+  const articleId = 'unit_vq_map';
+  const url = 'https://unit.test/vq-map';
+  const now = new Date().toISOString();
+  const cleanup = () => {
+    const d = openDatabase();
+    try {
+      d.prepare('DELETE FROM evidence WHERE article_id = ?').run(articleId);
+    } finally { d.close(); }
+  };
+  const db = openDatabase();
+  try {
+    cleanup();
+    const stmt = db.prepare(
+      `INSERT INTO evidence (id, event_id, article_id, relation, source_type, source_name, source_url, quote, verification, active, payload, created_at, updated_at)
+       VALUES (?, ?, ?, 'context', 'reported_media', 'unit.test', ?, ?, 'quote_verified', 1, '{}', ?, ?)`
+    );
+    stmt.run('evd_unit_vq_1', 'evt_unit_vq', articleId, url, '第一条已核验原句，长度足够下发给界面使用', now, now);
+    stmt.run('evd_unit_vq_2', 'evt_unit_vq', articleId, url, '第二条已核验原句，同样足够长度', now, '2026-01-02T00:00:00.000Z');
+    stmt.run('evd_unit_vq_3', 'evt_unit_vq', articleId, url, '第三条已核验原句，超出每篇上限不该出现', now, '2026-01-03T00:00:00.000Z');
+    stmt.run('evd_unit_vq_short', 'evt_unit_vq', articleId, url, '太短了', now, now);
+  } finally { db.close(); }
+
+  try {
+    const map = mapVerifiedQuotesByArticle();
+    const list = map.get(articleId);
+    assert.ok(list, '已核验原句应按 article_id 归组');
+    assert.equal(list.length, 2, '每篇最多 2 条');
+    assert.ok(!list.some((q) => q.includes('太短')), '短于 12 字的句子不下发');
+    assert.ok(list.every((q) => q.length <= 240), '每条截到 240 字，列表载荷可控');
+    // 与指纹索引同源：这几句必须本来就能算出指纹
+    assert.ok(listVerifiedQuoteFingerprints().length > 0, '指纹索引同步可用');
+  } finally {
+    cleanup();
+    // 缓存按表形状失效，清完再取一次确认不会留着脏数据
+    mapVerifiedQuotesByArticle();
+  }
+});
+
+test('事件生命周期：掉出截断窗口只标静默，不能当成事件消失', async () => {
+  const { persistCorpusEvents, EVENT_DORMANT_AFTER_DAYS, EVENT_RETIRE_AFTER_DAYS } =
+    await import('../src/server/database/events');
+  const { countArticlesWithin, EVENT_PERSIST_WINDOW_DAYS } = await import('../src/utils/eventPersistence');
+  const { openDatabase } = await import('../src/server/database/connection');
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const ids = ['lc_alpha', 'lc_beta', 'lc_gamma'];
+  const mk = (id: string, title: string, daysAgo: number): any => {
+    const at = new Date(Date.now() - daysAgo * DAY).toISOString();
+    return {
+      id, title, summary: `${title} 的入库摘要`,
+      sourceName: 'unit.test', sourceUrl: `https://unit.test/lifecycle/${id}`,
+      sourceCount: 1, isExternal: true, category: '科技', tags: [],
+      date: at, publishedAt: at, sortTime: Date.now() - daysAgo * DAY,
+    };
+  };
+  // 三个互不相干的标题，保证各成一组，不会互相归并；
+  // 都落在 nowIso(+5 天) 往前 14 天的窗口内，这样截断量才是"被上限挤掉"而不是"超出窗口"
+  const A = mk('lc_alpha', '阿尔法公司公布新一轮扩产计划', 6);
+  const B = mk('lc_beta', '贝塔基金完成跨境结算备案手续', 5);
+  const C = mk('lc_gamma', '伽马高分遥感卫星发射并入轨成功', 0);
+
+  const wipe = () => {
+    const d = openDatabase();
+    try {
+      const eids = (d
+        .prepare(`SELECT DISTINCT event_id AS id FROM event_articles WHERE article_id IN (?,?,?)`)
+        .all(...ids) as any[]).map((row) => String(row.id));
+      if (eids.length) {
+        const q = eids.map(() => '?').join(',');
+        d.prepare(`DELETE FROM claim_evidence WHERE claim_id IN (SELECT id FROM claims WHERE event_id IN (${q}))`).run(...eids);
+        d.prepare(`DELETE FROM claims WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM evidence WHERE event_id IN (${q}) OR article_id IN (?,?,?)`).run(...eids, ...ids);
+        d.prepare(`DELETE FROM event_timeline WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM event_edits WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM event_articles WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM events WHERE id IN (${q})`).run(...eids);
+      }
+      d.prepare(`DELETE FROM articles WHERE id IN (?,?,?)`).run(...ids);
+    } finally { d.close(); }
+  };
+  const seed = () => {
+    const d = openDatabase();
+    try {
+      const stmt = d.prepare(
+        `INSERT INTO articles (id, sort_time, source_name, published_at, is_external, payload, updated_at)
+         VALUES (?, ?, 'unit.test', ?, 1, '{}', ?)`
+      );
+      for (const a of [A, B, C]) stmt.run(a.id, a.sortTime, a.publishedAt, new Date().toISOString());
+    } finally { d.close(); }
+  };
+  const eventIdOf = (articleId: string) => {
+    const d = openDatabase();
+    try {
+      return String((d.prepare(`SELECT event_id FROM event_articles WHERE article_id = ?`).get(articleId) as any)?.event_id || '');
+    } finally { d.close(); }
+  };
+  const rowOf = (eventId: string) => {
+    const d = openDatabase();
+    try {
+      return d
+        .prepare(`SELECT state, active, first_seen_at, last_changed_at FROM events WHERE id = ?`)
+        .get(eventId) as any;
+    } finally { d.close(); }
+  };
+  const lastEdit = (eventId: string) => {
+    const d = openDatabase();
+    try {
+      return d
+        .prepare(`SELECT action, detail FROM event_edits WHERE event_id = ? ORDER BY rowid DESC LIMIT 1`)
+        .get(eventId) as any;
+    } finally { d.close(); }
+  };
+
+  wipe();
+  seed();
+  try {
+    assert.ok(
+      EVENT_DORMANT_AFTER_DAYS < EVENT_RETIRE_AFTER_DAYS,
+      '静默必须早于退役，否则生命周期没有中间档',
+    );
+    assert.equal(
+      countArticlesWithin([A, B, C], EVENT_PERSIST_WINDOW_DAYS, Date.now()), 3,
+      '窗口计数与截断选择同口径',
+    );
+
+    // 第一轮：全部进快照
+    const s1 = persistCorpusEvents([A, B, C] as any, { actor: 'unit-test', maxArticles: 20 });
+    const eidA = eventIdOf('lc_alpha');
+    assert.ok(eidA && s1.created >= 1, `第一轮应建事件（created=${s1.created}）`);
+    assert.equal(rowOf(eidA).state !== 'dormant', true, '刚派生出来不该是静默');
+
+    // 第二轮：上限截成 1 篇，A/B 掉出窗口；此刻相对 nowIso 已静默 5 天以上
+    const plus5 = new Date(Date.now() + 5 * DAY).toISOString();
+    const s2 = persistCorpusEvents([A, B, C] as any, { actor: 'unit-test', maxArticles: 1, nowIso: plus5 });
+    assert.ok(s2.windowTruncated >= 2, `截断量要露出来（=${s2.windowTruncated}）`);
+    assert.equal(s2.retired, 0, '成员文章一篇都没删，不许退役');
+    assert.equal(s2.articlesGone, 0);
+    assert.ok(s2.dormant >= 1, '静默够久的应标 dormant');
+    const r2 = rowOf(eidA);
+    assert.equal(Number(r2.active), 1, '掉出截断窗口不等于事件消失');
+    assert.equal(r2.state, 'dormant', '多日无进展应标为静默');
+    const e2 = lastEdit(eidA);
+    assert.equal(e2.action, 'lapse', `应留痕 lapse（实为 ${e2.action}）`);
+    assert.match(String(e2.detail), /out_of_window/, '退役原因要写清是截断没看到');
+
+    // 第三轮：重新进窗 → 自动唤醒，不需要新事件、不换 id
+    const s3 = persistCorpusEvents([A, B, C] as any, { actor: 'unit-test', maxArticles: 20, nowIso: plus5 });
+    assert.equal(eventIdOf('lc_alpha'), eidA, '唤醒复用原事件 id，时间线才连续');
+    assert.notEqual(rowOf(eidA).state, 'dormant', '有新进展就退出静默');
+    assert.equal(Number(rowOf(eidA).active), 1);
+
+    // 第四轮：静默超过保留上限（默认 45 天）才真退役
+    const plus60 = new Date(Date.now() + 60 * DAY).toISOString();
+    const s4 = persistCorpusEvents([A, B, C] as any, { actor: 'unit-test', maxArticles: 1, nowIso: plus60 });
+    assert.ok(s4.agedOut >= 1, '静默到期应按 aged_out 退役');
+    assert.equal(Number(rowOf(eidA).active), 0, '到期后退出活跃集');
+    assert.match(String(lastEdit(eidA).detail), /aged_out/);
+
+    // 界面口径必须跟着改：活跃 = 仍在跟踪，不说成"最近有报道"
+    const fs = await import('node:fs');
+    const tab = fs.readFileSync(new URL('../src/components/admin/tabs/EventsTab.tsx', import.meta.url), 'utf-8');
+    assert.match(tab, /data\.stats\.dormant/, '事件中心要露出静默数量');
+    const quality = fs.readFileSync(new URL('../src/components/admin/CorpusHealthPanel.tsx', import.meta.url), 'utf-8');
+    assert.match(quality, /eventsDormant/, '体检面板不能把静默事件算成有进展');
+  } finally {
+    wipe();
+  }
+});
+
+test('事件生命周期：成员被删才算消失；首次出现只向前、最后进展只向后', async () => {
+  const { persistCorpusEvents } = await import('../src/server/database/events');
+  const { openDatabase } = await import('../src/server/database/connection');
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const id = 'lc_delta';
+  const other = 'lc_epsilon';
+  const mk = (articleId: string, title: string, daysAgo: number): any => {
+    const at = new Date(Date.now() - daysAgo * DAY).toISOString();
+    return {
+      id: articleId, title, summary: `${title} 的入库摘要`,
+      sourceName: 'unit.test', sourceUrl: `https://unit.test/lifecycle/${articleId}`,
+      sourceCount: 1, isExternal: true, category: '科技', tags: [],
+      date: at, publishedAt: at, sortTime: Date.now() - daysAgo * DAY,
+    };
+  };
+  const wipe = () => {
+    const d = openDatabase();
+    try {
+      const eids = (d.prepare(`SELECT DISTINCT event_id AS id FROM event_articles WHERE article_id IN (?,?)`).all(id, other) as any[])
+        .map((row) => String(row.id));
+      if (eids.length) {
+        const q = eids.map(() => '?').join(',');
+        d.prepare(`DELETE FROM claim_evidence WHERE claim_id IN (SELECT id FROM claims WHERE event_id IN (${q}))`).run(...eids);
+        d.prepare(`DELETE FROM claims WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM evidence WHERE event_id IN (${q}) OR article_id IN (?,?)`).run(...eids, id, other);
+        d.prepare(`DELETE FROM event_timeline WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM event_edits WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM event_articles WHERE event_id IN (${q})`).run(...eids);
+        d.prepare(`DELETE FROM events WHERE id IN (${q})`).run(...eids);
+      }
+      d.prepare(`DELETE FROM articles WHERE id IN (?,?)`).run(id, other);
+    } finally { d.close(); }
+  };
+
+  wipe();
+  try {
+    const first = mk(id, '德尔塔工厂完成产线调试并交付首批订单', 6);
+    const d0 = openDatabase();
+    try {
+      d0.prepare(
+        `INSERT INTO articles (id, sort_time, source_name, published_at, is_external, payload, updated_at)
+         VALUES (?, ?, 'unit.test', ?, 1, '{}', ?)`
+      ).run(id, first.sortTime, first.publishedAt, new Date().toISOString());
+    } finally { d0.close(); }
+
+    persistCorpusEvents([first] as any, { actor: 'unit-test', maxArticles: 20 });
+    const db = openDatabase();
+    const eid = String((db.prepare(`SELECT event_id FROM event_articles WHERE article_id = ?`).get(id) as any)?.event_id || '');
+    db.close();
+    assert.ok(eid, '应已建事件');
+
+    // 伪造一次"曾经看到过更晚的进展 / 更早的起源"，重建不许把时间轴拽回去
+    const earlierOrigin = new Date(Date.now() - 40 * DAY).toISOString();
+    const laterProgress = new Date(Date.now() + 2 * DAY).toISOString();
+    const db2 = openDatabase();
+    db2.prepare(`UPDATE events SET first_seen_at = ?, last_changed_at = ? WHERE id = ?`).run(earlierOrigin, laterProgress, eid);
+    db2.close();
+
+    // 换标题逼出一次真实 UPDATE（否则 unchanged 分支会跳过写库，测不到单调性）
+    persistCorpusEvents([mk(id, '德尔塔工厂完成产线调试并交付首批订单（更新）', 6)] as any, {
+      actor: 'unit-test', maxArticles: 20,
+    });
+    const db3 = openDatabase();
+    const row = db3.prepare(`SELECT first_seen_at, last_changed_at FROM events WHERE id = ?`).get(eid) as any;
+    db3.close();
+    assert.equal(String(row.first_seen_at), earlierOrigin, '首次出现只向前，不被派生推后');
+    assert.equal(String(row.last_changed_at), laterProgress, '最后进展只向后，不被截断窗口拽回');
+
+    // 成员文章从库里删掉，且本轮截断没看到它 —— 这才是真消失
+    const db4 = openDatabase();
+    db4.prepare(`DELETE FROM articles WHERE id = ?`).run(id);
+    db4.close();
+    const s = persistCorpusEvents(
+      [
+        mk(id, '德尔塔工厂完成产线调试并交付首批订单（更新）', 6),
+        mk(other, '埃普西隆量子样机通过第三方测试', 0),
+      ] as any,
+      { actor: 'unit-test', maxArticles: 1 },
+    );
+    assert.equal(s.dormant, 0, '没有成员的静默不该被算进静默');
+    const db5 = openDatabase();
+    const gone = db5.prepare(`SELECT active, state FROM events WHERE id = ?`).get(eid) as any;
+    const edit = db5
+      .prepare(`SELECT detail FROM event_edits WHERE event_id = ? ORDER BY rowid DESC LIMIT 1`)
+      .get(eid) as any;
+    db5.close();
+    assert.equal(Number(gone.active), 0, '成员文章已删的事件应退役');
+    assert.ok(s.articlesGone >= 1, '退役原因应计入 articles_gone');
+    assert.match(String(edit.detail), /articles_gone/, `留痕原因应为 articles_gone（实为 ${edit.detail}）`);
+  } finally {
+    wipe();
+  }
+});
+
+test('服务端重建事件前先 hydrate 已核验索引（否则重建会把结论冲掉）', async () => {
+  const { persistCorpusEvents } = await import('../src/server/database/events');
+  const { openDatabase } = await import('../src/server/database/connection');
+  const { sourceCheckKey } = await import('../src/server/sourceVerification');
+  const { persistSourceCheck } = await import('../src/server/database/sourceChecks');
+  const { isQuoteVerified, setVerifiedQuoteFingerprints } = await import('../src/shared/verifiedQuoteIndex');
+
+  const articleId = 'unit_rehydrate_a';
+  const url = 'https://unit.test/rehydrate/a';
+  const now = new Date();
+  const mkArticle = (summary: string): any => ({
+    id: articleId, title: '某公司宣布扩产明年产能翻倍', summary,
+    sourceName: 'unit.test', sourceUrl: url, sourceCount: 1, isExternal: true,
+    category: '科技', tags: [], date: now.toISOString(),
+    publishedAt: now.toISOString(), sortTime: now.getTime(),
+  });
+  const wipe = () => {
+    const d = openDatabase();
+    try {
+      d.prepare('DELETE FROM claim_evidence WHERE claim_id IN (SELECT id FROM claims WHERE event_id IN (SELECT id FROM events WHERE title = ?))').run(mkArticle('x').title);
+      d.prepare('DELETE FROM evidence WHERE article_id = ?').run(articleId);
+      d.prepare('DELETE FROM claims WHERE event_id IN (SELECT id FROM events WHERE article_count > 0 AND id IN (SELECT event_id FROM event_articles WHERE article_id = ?))').run(articleId);
+      d.prepare('DELETE FROM event_articles WHERE article_id = ?').run(articleId);
+      d.prepare('DELETE FROM events WHERE id IN (SELECT event_id FROM event_articles WHERE article_id = ?)').run(articleId);
+      d.prepare('DELETE FROM source_checks WHERE source_url = ?').run(url);
+    } finally { d.close(); }
+  };
+  wipe();
+  try {
+    // 第一轮：引文是摘要句 S，还没核验过
+    persistCorpusEvents([mkArticle('最初的入库摘要甲内容')] as any, { actor: 'unit-test' });
+    let db = openDatabase();
+    const first = db.prepare('SELECT id, verification, quote FROM evidence WHERE article_id = ?').get(articleId) as any;
+    db.close();
+    assert.ok(first, '第一轮应生成证据行');
+    assert.notEqual(first.verification, 'quote_verified', '没有凭证时不假装已核验');
+
+    // 模拟入库闸门留下一条针对"新引文"的内容级凭证（正文补全后引文文本会变成这句）
+    persistSourceCheck(sourceCheckKey(url, '正文里逐字出现的扩产句子'), {
+      status: 'quote_verified', requestedUrl: url, quote: '正文里逐字出现的扩产句子',
+      fetchedAt: new Date().toISOString(), pageText: '上下文。正文里逐字出现的扩产句子。结尾补充文字。'.repeat(20),
+    });
+    setVerifiedQuoteFingerprints([]);
+
+    // 第二轮：同一篇文章，引文文本换了（正文补全后的真实情形）
+    persistCorpusEvents([mkArticle('正文里逐字出现的扩产句子')] as any, { actor: 'unit-test' });
+    db = openDatabase();
+    const second = db.prepare('SELECT verification, quote FROM evidence WHERE article_id = ?').get(articleId) as any;
+    db.close();
+    assert.equal(second.quote, '正文里逐字出现的扩产句子', '引文应换成新文本');
+    assert.equal(second.verification, 'quote_verified', '服务端派生必须读到凭证，不能把已核验的行打回未核验');
+    assert.equal(isQuoteVerified(url, '正文里逐字出现的扩产句子'), true, '索引在服务端也落了位');
+  } finally {
+    setVerifiedQuoteFingerprints([]);
+    wipe();
+  }
 });

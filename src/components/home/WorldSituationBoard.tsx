@@ -18,6 +18,8 @@ import { feature } from 'topojson-client';
 import countriesTopo from 'world-atlas/countries-110m.json';
 import { NewsArticle } from '../../types';
 import type { EventBundle } from '../../utils/decisionWorkflow';
+import { tierCountSuffix } from '../../shared/judgmentVocabulary';
+import { EvidenceChip } from '../common/EvidenceChip';
 import { getArticleCanonicalCategory } from '../../utils/categoryClassifier';
 import { matchesNewsInterestGroups } from '../../utils/sectorTaxonomy';
 import { locatePlace, WORLD_PLACES, type GeoPlace } from '../../utils/worldGeo';
@@ -104,49 +106,51 @@ function preliminaryOf(item: LocatedEvent) {
   const { bundle } = item;
   const event = bundle.event;
   const names = [...new Set(bundle.articles.map((article) => article.sourceName).filter(Boolean))];
-  const verified = bundle.evidence.filter((entry) => entry.verification === 'quote_verified').length;
   const fact = (event.summary || event.canonicalTitle || '').replace(/\s+/g, ' ').trim();
   const sourcesLine =
     names.length > 1
       ? `${names.length} 家媒体：${names.slice(0, 3).join('、')}${names.length > 3 ? ' 等' : ''}`
       : `目前只有 ${names[0] || '单一来源'} 一家报道`;
   const grade = eventEvidenceGrade(bundle);
-  const evidenceLine = `${
-    event.independentSourceCount >= 2
-      ? `独立来源 ${event.independentSourceCount} 家；${bundle.claims.length} 条主张里 ${verified} 条有逐字引文`
-      : `单一来源，先当线索；${bundle.claims.length} 条主张，${verified} 条有逐字引文`
-  } · 证据分级 ${grade.grade}（${GRADE_META[grade.grade].label}）`;
-  let watch = '等第二家媒体跟进或官方回应';
+  // 这句只由唯一引擎的输出拼，不再按来源数分岔写两套话（那等于第五次解释判据）
+  const evidenceLine = `${grade.tierLabel}${tierCountSuffix(grade.tier, grade.independentSources)}`
+    + `；${bundle.claims.length} 条主张，${grade.quoteVerified} 条逐字命中`;
+  let watch = grade.gap ? `${grade.gap.action}：${grade.gap.missing}` : '证据轴已到顶，接下来看结论能不能迁移。';
   if (event.delta.contradictions.length > 0) {
     watch = `有 ${event.delta.contradictions.length} 条相反说法，先核对矛盾点`;
   } else if (event.delta.missingEvidence.length > 0) {
     watch = `还缺 ${event.delta.missingEvidence.length} 项关键证据`;
   } else if (event.state === 'changed') {
-    watch = '事件刚有新进展，优先看时间线变化';
+    watch = `事件刚有新进展，优先看时间线变化${grade.gap ? `；${grade.gap.action}：${grade.gap.missing}` : ''}`;
   }
   return { fact, sourcesLine, evidenceLine, watch };
 }
 
 /**
  * 头条卡片的「为什么值得看」：只用站内可核对的字段组织一句话，
- * 先回答「凭什么值得我花时间」，证据成色放在角标，不占主句。
+ * 先回答「凭什么值得我花时间」。证据成色由卡片右上角的 EvidenceChip 说，
+ * 这里不再复述一遍档位——同一张卡里出现「单源」和「单一来源，先当线索」两种说法，
+ * 正是判据收敛前最常见的外观。
  */
 function headlineWhy(item: LocatedEvent, dev: DeviationStats | null): string {
   const event = item.bundle.event;
-  const verified = item.bundle.evidence.filter((entry) => entry.verification === 'quote_verified').length;
+  const assessment = eventEvidenceGrade(item.bundle);
   const parts: string[] = [];
-  if (event.delta.contradictions.length > 0) {
+  if (assessment.contested) {
     parts.push(`有 ${event.delta.contradictions.length} 条相反说法，先核对矛盾点`);
-  } else if (event.independentSourceCount >= 2) {
-    parts.push(`${event.independentSourceCount} 家独立来源同时报道${verified > 0 ? `，${verified} 处逐字可查` : ''}`);
-  } else {
-    parts.push('单一来源，先当线索');
+  }
+  if (assessment.quoteVerified > 0) {
+    parts.push(`${assessment.quoteVerified} 处引文逐字可查`);
   }
   if (dev && (dev.tone === 'high' || dev.tone === 'above')) {
     const ratio = Number.isFinite(dev.ratio) ? `${dev.ratio.toFixed(1)}×` : '新出现';
     parts.push(`${item.place?.name || '该地'}今日活跃度为基线的 ${ratio}`);
   }
   if (event.state === 'changed') parts.push('今天有新进展');
+  // 没有别的抓手时，至少说清下一步做什么，措辞仍取共享缺口句
+  if (parts.length === 0 && assessment.evidenceGap) {
+    parts.push(`${assessment.evidenceGap.action}：${assessment.evidenceGap.missing}`);
+  }
   return parts.join('；');
 }
 
@@ -428,13 +432,7 @@ export const WorldSituationBoard: React.FC<WorldSituationBoardProps> = ({
                     <span className="flex-1 min-w-0 text-[13px] font-serif font-bold leading-snug text-stone-100 line-clamp-2 group-hover:text-white">
                       {event.canonicalTitle}
                     </span>
-                    <span
-                      className="mt-0.5 shrink-0 rounded px-1 py-0.5 font-mono text-[12px] font-bold"
-                      style={{ background: `${GRADE_META[info.grade].color}22`, color: GRADE_META[info.grade].color }}
-                      title={`证据分级 ${info.grade}：${GRADE_META[info.grade].label}（独立来源 ${info.independentSources}，逐字引文 ${info.quoteVerified}）`}
-                    >
-                      {info.grade}
-                    </span>
+                    <EvidenceChip assessment={info} surface="dark" className="mt-0.5" />
                   </div>
                   <div className="mt-1 text-[12.5px] leading-snug text-stone-400 line-clamp-2">{why}</div>
                   <div className="mt-1 flex items-center gap-1.5 font-mono text-[12px] text-stone-500">
@@ -721,7 +719,6 @@ export const WorldSituationBoard: React.FC<WorldSituationBoardProps> = ({
                     const event = item.bundle.event;
                     const expanded = expandedEventId === event.id;
                     const detail = expanded ? preliminaryOf(item) : null;
-                    const sources = [...new Set(item.bundle.articles.map((article) => article.sourceName).filter(Boolean))];
                     return (
                       <div
                         key={event.id}
@@ -746,21 +743,11 @@ export const WorldSituationBoard: React.FC<WorldSituationBoardProps> = ({
                             {(() => {
                               const info = eventEvidenceGrade(item.bundle);
                               return (
-                                <span
-                                  className="px-1 py-0.5 rounded text-[12px] font-mono font-bold"
-                                  style={{
-                                    background: `${GRADE_META[info.grade].color}22`,
-                                    color: GRADE_META[info.grade].color,
-                                  }}
-                                  title={`证据分级 ${info.grade}：${GRADE_META[info.grade].label}（独立来源 ${info.independentSources}，逐字引文 ${info.quoteVerified}${info.contested ? '，有相反说法' : ''}）`}
-                                >
-                                  证 {info.grade}
-                                </span>
+                                <EvidenceChip assessment={info} surface="dark" showCount />
                               );
                             })()}
-                            <span className="text-[12px] font-mono text-stone-400">
-                              {sources.length > 1 ? `${sources.length} 家来源` : '单一来源'}
-                            </span>
+                            {/* 来源数由徽标给出（独立来源集团口径）。这里不再并列一个来源名去重数：
+                                同一行两个「几源」口径不同，正是要消除的那种互相打脸。 */}
                             <span className="text-[12px] font-mono text-stone-500">{timeLabel(event.firstSeenAt)}</span>
                             {item.interest && <Star className="w-3 h-3 text-amber-300 fill-amber-300" />}
                             <span className="ml-auto text-stone-500">

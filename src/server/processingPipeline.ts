@@ -6,7 +6,7 @@
  * 重新抓取原文正文并写回文章的 content / contentBasis（与 /api/fetch-article 同一套抓取）。
  */
 import fs from "node:fs";
-import { DB_FILE, openDatabase } from "./database/connection";
+import { databaseFile, openDatabase } from "./database/connection";
 import { NO_PERSIST } from "./settings";
 import {
   PROCESSING_STAGE_KEYS,
@@ -17,8 +17,10 @@ import {
   type ProcessingStageKey,
 } from "../utils/processingPipeline";
 import { EVENT_PERSIST_WINDOW_DAYS } from "../utils/eventPersistence";
+import { VERBATIM_VERIFICATION_VALUES } from "../shared/judgmentVocabulary";
+import { applyEvidenceGate } from "./evidenceGate";
 
-const VERBATIM_VERIFICATIONS = ["quote_verified", "verified"];
+const VERBATIM_VERIFICATIONS = VERBATIM_VERIFICATION_VALUES;
 const BODY_MIN_CHARS = 400;
 
 interface ArticleFlagRow {
@@ -40,13 +42,35 @@ interface ArticleFlagRow {
 }
 
 /**
- * 补齐缺失的正文统计快照（3.0.7）。正常写库路径会维护 article_content_stats，
+ * 维护正文统计快照（3.0.7）。正常写库路径会维护 article_content_stats，
  * 这里兜底处理外部脚本直接写库留下的空缺：只有缺行时才解析 payload，
  * 补齐后主查询就完全不必读 250MB 的 payload。
+ * 同时清掉文章已删除却留下的幽灵行——否则以该表为驱动表的队列会把额度
+ * 全花在 not_found 上（实测生产副本 3843 条幽灵，占表的 75%）。
+ * 导出是为了让单测能直接验证幽灵清理。
  */
-function ensureContentStats(): void {
-  if (!fs.existsSync(DB_FILE)) return;
+export function ensureContentStats(): void {
+  if (!fs.existsSync(databaseFile())) return;
   const db = openDatabase();
+  // —— 幽灵行清理（2026-12-12 实测的必要修复）——
+  // 快照表按 article_id 存，文章被保留策略删掉时这里不会跟着删：
+  // 生产副本实测 articles 1249 篇，而 article_content_stats 有 5092 行，其中
+  // **3843 行的文章早已不存在**。而 flagRows() 刻意以快照表为驱动表（不碰 articles），
+  // 于是「待补正文」报 5087 篇、队列前排排的全是不存在的 id ——
+  // retryArticleExtraction 对它们只会返回 not_found，把每轮 45 秒的额度白白烧光。
+  // 这解释了上游为什么长期零进展：正文补全即使跑起来，也是在对着幽灵排队。
+  // 只取 articles.id（TEXT 主键有 sqlite_autoindex），不会把 payload 页读进来。
+  try {
+    const orphan = db.prepare(
+      `DELETE FROM article_content_stats
+       WHERE article_id NOT IN (SELECT id FROM articles)`
+    );
+    const removed = Number(orphan.run().changes || 0);
+    if (removed > 0) console.log(`[processing] 清理正文快照幽灵行 ${removed} 条（文章已不存在）`);
+  } catch (error) {
+    console.error("[processing] 正文快照清理失败，队列可能包含已删除文章：", error);
+  }
+  // 注意：这里不能 db.close()——补齐与统计还要用同一个连接，函数末尾统一关闭。
   try {
     const missing = db
       .prepare(
@@ -108,13 +132,12 @@ function ensureContentStats(): void {
     }
   } catch {
     // 快照表不可用时退化为「正文为 0 字」，不阻塞统计。
-  } finally {
-    db.close();
   }
+
 }
 
 function flagRows(limit?: number, articleId?: string): ArticleFlagRow[] {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     const where = articleId ? `WHERE s.article_id = ?` : "";
@@ -436,7 +459,7 @@ export interface RetryLedgerEntry {
 
 export function retryLedger(): Map<string, RetryLedgerEntry> {
   const map = new Map<string, RetryLedgerEntry>();
-  if (!fs.existsSync(DB_FILE)) return map;
+  if (!fs.existsSync(databaseFile())) return map;
   const db = openDatabase();
   try {
     const rows = db
@@ -479,7 +502,7 @@ function recordRetryOutcome(articleId: string, ok: boolean, reason: string): voi
 /** 按 id 补标题和原文链接：只解析这几篇的 payload（队列最多 100 条）。 */
 function articleMetaForIds(ids: string[]): Record<string, { title: string; url: string }> {
   const map: Record<string, { title: string; url: string }> = {};
-  if (!ids.length || !fs.existsSync(DB_FILE)) return map;
+  if (!ids.length || !fs.existsSync(databaseFile())) return map;
   const db = openDatabase();
   try {
     const placeholders = ids.map(() => "?").join(",");
@@ -587,6 +610,8 @@ export interface RetryResult {
   chars?: number;
   httpStatus?: number;
   contentBasis?: string;
+  /** 入库闸门的对齐结果：命中几条、待核验几条、升档几行证据 */
+  gate?: { aligned: number; deferred: number; rowsUpdated: number };
 }
 
 /**
@@ -601,7 +626,20 @@ export async function retryArticleExtraction(articleId: string): Promise<RetryRe
   const { serverCorpus, persistCorpus } = await import("./corpus");
   const { inspectSourceDeduplicated } = await import("./sourceVerification");
   const article = serverCorpus.find((item: any) => String(item?.id) === String(articleId));
-  if (!article) return { ok: false, reason: "not_found", message: "文章不在当前语料库里。" };
+  if (!article) {
+    // 队列里有已删除文章的残留快照时，顺手把它请出队列，下一轮不再占额度。
+    try {
+      const db = openDatabase();
+      try {
+        db.prepare("DELETE FROM article_content_stats WHERE article_id = ?").run(String(articleId));
+      } finally {
+        db.close();
+      }
+    } catch {
+      /* 清理失败不影响本次结果 */
+    }
+    return { ok: false, reason: "not_found", message: "文章不在当前语料库里。" };
+  }
   const sourceUrl = String(article.sourceUrl || "").trim();
   if (!/^https?:\/\//i.test(sourceUrl)) {
     recordRetryOutcome(articleId, false, "no_source_url");
@@ -609,8 +647,10 @@ export async function retryArticleExtraction(articleId: string): Promise<RetryRe
   }
   let pageText = "";
   let httpStatus: number | undefined;
+  let inspection: Awaited<ReturnType<typeof inspectSourceDeduplicated>> | null = null;
   try {
     const inspected = await inspectSourceDeduplicated(sourceUrl, "");
+    inspection = inspected;
     pageText = String(inspected?.pageText || "").trim();
     httpStatus = Number(inspected?.httpStatus || 0) || undefined;
   } catch (error: any) {
@@ -633,13 +673,33 @@ export async function retryArticleExtraction(articleId: string): Promise<RetryRe
   }
   article.content = pageText.slice(0, 40_000);
   article.contentBasis = "full_article";
+  // 入库闸门：正文已经在手里，当场判定引文是否逐字命中，
+  // 不留到下一次调度（6 小时）再把同一个 URL 重抓一遍。
+  let gate: { aligned: number; deferred: number; rowsUpdated: number } | undefined;
+  try {
+    const result = applyEvidenceGate(article, inspection, { checkedBy: "ingest" });
+    gate = {
+      aligned: result.outcome.aligned.length,
+      deferred: result.outcome.deferred.length,
+      rowsUpdated: result.rowsUpdated,
+    };
+  } catch (error) {
+    console.error("[gate] 正文抓取后的引文对齐失败：", error);
+  }
   persistCorpus();
   recordRetryOutcome(articleId, true, "ok");
   return {
     ok: true,
-    message: `已抓取正文 ${pageText.length} 字，处理状态推进到"已提取正文"。`,
+    message:
+      `已抓取正文 ${pageText.length} 字，处理状态推进到"已提取正文"。` +
+      (gate?.aligned
+        ? `入库对齐：${gate.aligned} 条引文逐字命中（升档 ${gate.rowsUpdated} 行证据）。`
+        : gate
+          ? `入库对齐：${gate.deferred} 条引文未在正文命中，等在线核验。`
+          : ""),
     chars: pageText.length,
     httpStatus,
     contentBasis: "full_article",
+    gate,
   };
 }

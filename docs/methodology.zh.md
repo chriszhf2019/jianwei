@@ -50,13 +50,19 @@ $$\mathrm{verdict}(c) \in \{\text{supported, contested, unsupported, inference, 
 **定义 6（事实台账）** 对事件包 $B$，台账 $\mathcal{L}(B)$ 是事实的等价类集合：同一等价类合并为一条，记录独立来源数、首见日期、最新日期。记
 $$\mathrm{multi}(B) = |\{e \in \mathcal{L}: |\mathrm{sources}(e)| \ge 2\}|.$$
 
-**定义 7（证据强度）** 以三个可核对量分级：
-$$\mathrm{grade}(B) = \begin{cases}
-\text{强}, & |\mathrm{sources}(B)| \ge 3 \ \land\ |\mathrm{official}(B)| \ge 1 \ \land\ \kappa = 0,\\
-\text{中}, & |\mathrm{sources}(B)| \ge 2 \ \land\ \kappa \le 1,\\
-\text{弱}, & \text{其余},
+**定义 7（证据强度）** 以两个可核对量定档：逐字命中的引文数 $v(B)$ 与独立来源数 $|\mathrm{sources}(B)|$。证据轴
+
+$$\mathrm{tier}(B) = \begin{cases}
+\text{已逐字核验}, & v(B) \ge 1,\\
+\text{多源印证}, & v(B) = 0 \ \land\ |\mathrm{sources}(B)| \ge 2,\\
+\text{单源}, & \text{其余},
 \end{cases}$$
-其中 $\kappa$ 为相反证据条数，$\mathrm{official}$ 为来源类型属于官方声明或一手文件的证据。分级同时输出“升级条件”（差哪一个量），避免给出不可核对的可信度百分比。
+
+站内同时显示字母档 $\{A,B,C,D\}$，但它**只是 tier 的别名**，不是一套新判据：已逐字核验按有无交叉印证细分为 A（$|\mathrm{sources}| \ge 2$）与 C（单源），多源印证→B，单源→D。相反证据条数 $\kappa$ 与官方/一手文件数都单独标注、进入案卷清单，但**不参与定档**——“有争议”和“没核过”是两件事，“来源有名”也不是“引文对得上”。分级同时输出缺口动作（差哪一个量才能升级），避免给出不可核对的可信度百分比。
+
+> 2026-12-12 起本定义是站内唯一判据（口径 v2、研究协议 v7）。此前案卷另有一套 强/中/弱 规则（$|\mathrm{sources}| \ge 3 \land |\mathrm{official}| \ge 1 \land \kappa = 0$），它完全不看逐字核验，与首页 A–D 在 6 组常见证据形态里 5 组互相打脸（同一事件一边称"已是最高档"、一边称"未逐字核对"），已删除；历史快照里的 强/中/弱 按 strong→多源印证、weak→单源 归一读取。
+>
+> 生产库这一档目前是空仓：815 条证据的核验状态全是转述（paraphrase），逐字命中 0 条（2026-12-12 实测），所以现网只会输出后两档。核验链路本身已在同日接通——候选状态补上 `paraphrase`、核验结论按「原文 URL + 归一化引文」归档进 `source_checks` 并回灌界面档位；在同一份库的副本上实测 71/549 条逐字命中，档位分布由全 D 变为 C×74 / D×424。生产库回填后即可见。
 
 **定义 8（案卷与阶段）** 案卷 $\mathrm{CF}(B) = (\text{台账}, \text{按日变化}, \text{判断与证伪条件})$。按日变化 $\mathcal{D}$ 将文章按自然日分桶，逐日统计新增事实（按定义 3 判新）与相反证据条数。阶段判定为确定性规则：
 $$\mathrm{stage}(B) = \begin{cases}
@@ -161,7 +167,7 @@ $$\mathrm{status}(p) \in \{\text{pending, hit}_u, \text{hit}_m, \text{both}, \te
 ## 4 可检验假设
 
 - **H1（事实口径优于计数口径）**：在人工标注“是否发生实质变化”的样本上，定义 3 的方法相对“报道量变化”基线具有更高精确率。
-- **H2（证据分级具有预测效度）**：证据强度为“强”的事件，其后 30 天内经两位复核人一致判定为“说法被证实”的比例显著高于“弱”事件。
+- **H2（证据分级具有预测效度）**：证据轴为「已逐字核验」的事件，其后 30 天内经两位复核人一致判定为“说法被证实”的比例显著高于「单源」事件。高端目前空仓（逐字命中 0 条），所以 H2 在核验闸门产出命中引句之前停在“未采数”。
 - **H3（案卷降低判断成本）**：使用案卷三问结构的用户，其契约命题的硬性质检通过率与 30 天留存率高于仅阅读文章列表的用户。
 - **H4（校准可达成）**：当 $N \ge 20$ 且覆盖多个领域时，用户预测的 ECE 随使用时间下降；模型概率经温度缩放后 ECE 下降。
 - **H5（挑题带来选择偏差）**：主样本（签了约的题）的校准差比影子样本（看过但没立约的题）更乐观；影子样本确定结局 $\ge 20$ 条后可检验。
@@ -243,7 +249,7 @@ $$\mathrm{status}(p) \in \{\text{pending, hit}_u, \text{hit}_m, \text{both}, \te
 | 事实台账 | `buildFactLedger` | 展示上限 10 |
 | 阶段判定 | `buildCaseOverview` | 反转/发酵/停滞 |
 | 竞争假说（ACH） | `src/utils/ach.ts` `buildAchMatrix` | 三态判定；相似度 ≥ 0.5；取被排除最少 |
-| 证据强度 | `buildEvidenceGrade` | 强/中/弱规则见定义 7 |
+| 证据强度 | `src/utils/evidenceGrade.ts` `eventEvidenceGrade` | 判据见定义 7；案卷走 `buildCaseEvidence`，只加清单不加判据 |
 | 变化三分类 | `src/utils/worldContinuity.ts` | 24h vs 此前近窗 |
 | 校准指标 | `src/utils/predictionCalibration.ts` | ECE 门槛 20 |
 | 置信区间 | `src/utils/calibrationReport.ts` | 2000 次、95%、哈希种子 |

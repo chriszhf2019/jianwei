@@ -179,6 +179,8 @@ export function useAdminConsoleState() {
       feedList={feeds.feedList}
       ingesting={feeds.ingesting}
       onTriggerIngest={feeds.handleTriggerIngest}
+      onReloadCorpus={feeds.handleReloadCorpus}
+      reloading={feeds.reloading}
       latestCrawlTimeFormatted={latestCrawlTimeFormatted}
       sourceDistribution={sourceDistribution}
     />

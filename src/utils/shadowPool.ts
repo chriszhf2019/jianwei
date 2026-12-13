@@ -1,4 +1,5 @@
 import type { FollowedEvent, PredictionContract } from '../types';
+import type { EvidenceTier } from '../shared/judgmentVocabulary';
 
 /**
  * 影子组合：看过、想过但没立约的事件，也登记一笔判断并随事件结局结算。
@@ -19,7 +20,7 @@ export interface ShadowJudgmentView {
   probability?: number;
   rationale: string;
   title: string;
-  grade?: 'strong' | 'medium' | 'weak';
+  grade?: EvidenceTier;
   deadlineAt?: string;
   createdAt: string;
   integrityValid: boolean;

@@ -2,10 +2,10 @@ import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 
 export function backupDatabase(destination: string): boolean {
-  if (!fs.existsSync(DB_FILE)) return false;
+  if (!fs.existsSync(databaseFile())) return false;
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   const temp = `${destination}.tmp`;
   if (fs.existsSync(temp)) fs.unlinkSync(temp);
@@ -24,7 +24,7 @@ export function backupDatabase(destination: string): boolean {
     bytes: fs.statSync(destination).size,
     databaseHash,
     integrityCheck: "ok",
-    source: path.basename(DB_FILE),
+    source: path.basename(databaseFile()),
   };
   fs.writeFileSync(`${destination}.manifest.json`, JSON.stringify(manifest, null, 2), "utf-8");
   return true;
@@ -129,7 +129,7 @@ export function restoreDatabaseBackup(
   if (options.confirmation !== "RESTORE") return { ok: false, reason: "confirmation_required" };
   const verification = verifyDatabaseBackup(backupPath);
   if (!verification.ok) return { ok: false, reason: verification.reason || "verification_failed" };
-  const restoreTemp = `${DB_FILE}.restore.tmp`;
+  const restoreTemp = `${databaseFile()}.restore.tmp`;
   const restoreManifest = `${restoreTemp}.manifest.json`;
   if (fs.existsSync(restoreTemp)) fs.unlinkSync(restoreTemp);
   if (fs.existsSync(restoreManifest)) fs.unlinkSync(restoreManifest);
@@ -141,17 +141,17 @@ export function restoreDatabaseBackup(
     fs.unlinkSync(restoreManifest);
     return { ok: false, reason: "temporary_restore_failed" };
   }
-  const rollbackFile = `${DB_FILE}.rollback-${Date.now()}`;
+  const rollbackFile = `${databaseFile()}.rollback-${Date.now()}`;
   let movedOriginal = false;
   try {
-    if (fs.existsSync(DB_FILE)) {
-      fs.renameSync(DB_FILE, rollbackFile);
+    if (fs.existsSync(databaseFile())) {
+      fs.renameSync(databaseFile(), rollbackFile);
       movedOriginal = true;
     }
-    fs.renameSync(restoreTemp, DB_FILE);
+    fs.renameSync(restoreTemp, databaseFile());
     if (fs.existsSync(restoreManifest)) fs.unlinkSync(restoreManifest);
-    fs.chmodSync(DB_FILE, 0o600);
-    const restored = databaseIntegrityCheck(DB_FILE);
+    fs.chmodSync(databaseFile(), 0o600);
+    const restored = databaseIntegrityCheck(databaseFile());
     if (!restored.ok) throw new Error(restored.detail);
     return {
       ok: true,
@@ -161,8 +161,8 @@ export function restoreDatabaseBackup(
     };
   } catch (error: any) {
     try {
-      if (fs.existsSync(DB_FILE)) fs.unlinkSync(DB_FILE);
-      if (movedOriginal && fs.existsSync(rollbackFile)) fs.renameSync(rollbackFile, DB_FILE);
+      if (fs.existsSync(databaseFile())) fs.unlinkSync(databaseFile());
+      if (movedOriginal && fs.existsSync(rollbackFile)) fs.renameSync(rollbackFile, databaseFile());
     } catch {
       /* 保留 rollback 文件供人工恢复。 */
     }

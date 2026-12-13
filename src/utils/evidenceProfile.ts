@@ -1,23 +1,46 @@
 import type { NewsArticle } from '../types';
+import {
+  EVIDENCE_TIER_LABEL,
+  countVerbatimQuotes,
+  evidenceGapOf,
+  evidenceTierOf,
+  tierCountSuffix,
+  type EvidenceTier,
+  type JudgmentGap,
+} from '../shared/judgmentVocabulary';
 import { articleSortTime } from './articleTime';
+import { isQuoteVerified } from '../shared/verifiedQuoteIndex';
 import { mediaProfile } from './mediaAuthority';
 import { sourceGroupInfo, sourceGroupKey } from './sourceGrouping';
 
-export type EvidenceStatus =
-  | 'corroborated'
-  | 'official-single'
-  | 'single-source'
-  | 'unverified';
+/**
+ * 文章级证据档位 = 共享证据轴，不再有第二套状态词。
+ *
+ * 2026-12-12 收敛：这里原本有第四种状态 `official-single`（媒体档案 A/B 档 或 来源名含"见微"
+ * 就能升档），把"来源名气"混进了"证据强度"。这正是偏食治理在拆的东西，现已移出判据：
+ * 媒体档案仍然返回（`mediaTier`），但只作为信源侧信息展示，不参与定档。
+ * 原 `unverified`（既无多源又无原文链接）也不是证据档位——它说的是"链都点不回去"，
+ * 归 `hasOriginalLink` + 缺口动作表达。
+ */
+export type EvidenceStatus = EvidenceTier;
 
 export interface EvidenceProfile {
   status: EvidenceStatus;
-  /** 按当前语料标题相似度聚合后，实际出现的不同发布方数量。 */
+  /** 档位中文，来自共享词表，不由本文件拼写 */
+  tierLabel: string;
+  /** 逐字命中的引文条数（文章级：来自 evidenceChain，与事件级同一谓词） */
+  quoteVerified: number;
+  /** 差什么才能升级；无缺口为 null */
+  gap: JudgmentGap | null;
+  /** 按当前语料中 7 天内、标题相似度聚合后的不同发布方数量 */
   independentSources: number;
   sourceNames: string[];
   occurrenceCount: number;
   corroboratingArticleIds: string[];
   hasOriginalLink: boolean;
   hasPublishedTime: boolean;
+  /** 媒体档案档位（A/B/C…）：信源侧信息，不参与证据定档 */
+  mediaTier: string | null;
   /** AI 文本中列出的来源线索；仅用于提示，不参与独立来源计数。 */
   aiClaimedSources: number;
   title: string;
@@ -186,30 +209,27 @@ export function buildEvidenceProfile(
   const aiClaimedSources = Array.isArray(article.rippleEffect?.multiSources)
     ? article.rippleEffect.multiSources.length
     : 0;
+  const storedSourceCount = Number(article.sourceCount) || 0;
+  const independentSources = Math.max(1, sourceKeys.size, storedSourceCount);
+  // 逐字核验有两个来源，都用同一谓词判定：
+  // 1) 文章自带的证据链（AI 生成后经 /api/source/inspect 核验）；
+  // 2) 证据环的自动核验结论——按「原文链接 + 本条会用的引文」查内容级索引，
+  //    这条链在 2026-12-12 之前是断的：核验只写 evidence 表，界面却按语料现算。
+  const quoteVerified =
+    countVerbatimQuotes(article.evidenceChain) +
+    (isQuoteVerified(article.sourceUrl, article.summary || article.title) ? 1 : 0);
+  const status = evidenceTierOf({ quoteVerified: quoteVerified > 0, independentSources });
+  const tierLabel = EVIDENCE_TIER_LABEL[status];
+  // 缺口只按证据轴说：这一层徽标讲的是"能不能追溯回去"，生成方式由字段自己的
+  // PROVENANCE_NOTE 负责，两处不抢同一句话。
+  const gap = evidenceGapOf(status);
   const profile = mediaProfile(article.sourceName, article.sourceUrl);
   const groupInfos = candidates.map((item) => sourceGroupInfo(item.sourceName, item.sourceUrl));
 
-  let status: EvidenceStatus = 'unverified';
-  if (sourceKeys.size >= 2 || (article.sourceCount && article.sourceCount >= 2)) {
-    status = 'corroborated';
-  } else if (
-    profile?.tier === 'A' || profile?.tier === 'B' || article.sourceName?.includes('见微')
-  ) {
-    status = 'official-single';
-  } else if (hasOriginalLink) {
-    status = 'single-source';
-  }
-
-  const title =
-    status === 'corroborated'
-      ? `${Math.max(2, sourceKeys.size || article.sourceCount || 2)} 个独立信源`
-      : status === 'official-single'
-        ? '已登记媒体档案 · 单源'
-        : status === 'single-source'
-          ? '单一信源'
-          : '待多源核验';
+  const title = `${tierLabel}${tierCountSuffix(status, independentSources)}`;
 
   const note = [
+    gap ? gap.missing : '引文已逐字对上原文。',
     `独立来源按当前语料中 7 天内、标题事件相似度 ≥ ${Math.round(similarityThreshold * 100)}% 的不同来源集团聚合。`,
     groupInfos.some((group) => !group.known)
       ? '部分来源的母集团未登记，系统只按域名区分，不擅自判为独立或同源。'
@@ -219,6 +239,7 @@ export function buildEvidenceProfile(
     aiClaimedSources > 0
       ? `另有 ${aiClaimedSources} 条 AI 列出的来源线索；它们不参与独立来源计数，也未经过联网核验。`
       : '',
+    profile ? `媒体档案 ${profile.tier} 档，只作信源说明，不参与证据定档。` : '',
     '该档案描述可追溯性，不判断报道内容真假。',
   ]
     .filter(Boolean)
@@ -226,12 +247,16 @@ export function buildEvidenceProfile(
 
   const result = {
     status,
-    independentSources: Math.max(1, sourceKeys.size),
+    tierLabel,
+    quoteVerified,
+    gap,
+    independentSources,
     sourceNames,
     occurrenceCount,
     corroboratingArticleIds: directMatches.map((item) => item.id),
     hasOriginalLink,
     hasPublishedTime,
+    mediaTier: profile?.tier ?? null,
     aiClaimedSources,
     title,
     note,

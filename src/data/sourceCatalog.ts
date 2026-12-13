@@ -433,3 +433,83 @@ export const LEGACY_DEFAULT_NEWS_FEED_URLS = [
   'https://rss.sciencedaily.com/education_learning.xml',
   'https://rss.arxiv.org/rss/cs.AI',
 ];
+
+/**
+ * 域名 → 目录条目（含 acceptedDomains）。
+ *
+ * 存在的意义：判断一条说法是"当事方/原始文件自己发布"还是"媒体转述"。
+ * 这两类在证据上不该用同一把尺——SEC 公告、arXiv 论文、公司新闻稿不需要
+ * "第二家来源"，因为它就是出处；而一家科技媒体报道同一件事，第二家是必需的。
+ * 此前站内只有 fallbackRegistryMeta（按 authority 给层与类型），没有按域名反查的入口，
+ * 所以这条判断在前端界面上无处可取。
+ */
+export function catalogItemForDomain(domain: string): SourceCatalogItem | null {
+  const needle = String(domain || '').trim().toLowerCase().replace(/^www\./, '');
+  if (!needle) return null;
+  for (const item of SOURCE_CATALOG) {
+    const hosts = [
+      (() => {
+        try {
+          return new URL(item.url).hostname.replace(/^www\./, '');
+        } catch {
+          return '';
+        }
+      })(),
+      ...(item.acceptedDomains || []).map((d) => String(d).toLowerCase().replace(/^www\./, '')),
+    ];
+    if (
+      hosts.some(
+        (host) =>
+          host &&
+          (host === needle ||
+            needle.endsWith(`.${host}`) ||
+            // 目录里登记的是子域、文章只留了主域（arxiv.org ↔ export.arxiv.org）时也要认得；
+            // 限定主域长度，避免把 com/org 这类后缀当域名匹配上。
+            (needle.includes('.') && needle.length >= 6 && host.endsWith(`.${needle}`)))
+      )
+    )
+      return item;
+  }
+  return null;
+}
+
+/**
+ * 当事方 / 原始出处的权威类型。
+ *
+ * 这里刻意用目录的 `authority` 而不是 SOURCE_REGISTRY_META 的 `sourceType`：
+ * 后者的 research/company 是**权威层级**分类（半导体工程、IEEE Spectrum 这类行业专业媒体
+ * 在登记表里也标 research），拿来判"是不是当事方"会把专业媒体当成一手来源。
+ * authority 只说发布方是谁：官方、公司自己、论文原文、机构自己发布 —— 这四类不存在转述链。
+ */
+export const PRIMARY_AUTHORITIES = ['official', 'company', 'primary_research', 'institution'] as const;
+
+/**
+ * 一篇文章（或一个来源名/链接）是不是"发布方就是当事方/原始文件"。
+ * 命中时返回目录里的中文权威标签（官方一手 / 公司一手 / 主研究 · 预印本 …），
+ * 供界面直接说明"为什么这一层不需要第二家"。
+ */
+export function primaryPublisherOf(input: {
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+}): { primary: boolean; authorityLabel: string; sourceType: string } {
+  const raw = [
+    (() => {
+      try {
+        return new URL(String(input.sourceUrl || '')).hostname;
+      } catch {
+        return '';
+      }
+    })(),
+    String(input.sourceName || '').replace(/^domain:/, '').trim(),
+  ].filter(Boolean);
+  for (const host of raw) {
+    const item = catalogItemForDomain(host);
+    if (!item) continue;
+    return {
+      primary: (PRIMARY_AUTHORITIES as readonly string[]).includes(item.authority),
+      authorityLabel: item.authorityLabel,
+      sourceType: item.authority,
+    };
+  }
+  return { primary: false, authorityLabel: '', sourceType: '' };
+}

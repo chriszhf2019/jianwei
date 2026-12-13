@@ -404,8 +404,19 @@ export function registerAiChatRoutes(app: Express, applyRateLimit: RateLimiter):
           if (detail) {
             const claims = listEventClaims(String(eventId)).slice(0, 6);
             const timeline = listEventTimeline(String(eventId)).slice(0, 10);
+            // 状态词翻成中文再进提示：把库里的 dormant 原词丢给模型，
+            // 它多半理解成"已结束"，而那恰恰是我们的新档位要排除的误读。
+            const EVENT_STATE_TEXT: Record<string, string> = {
+              new: "新事件",
+              changed: "有变化",
+              stable: "已稳定",
+              resolved: "已结束",
+              dormant: "暂无新进展（仍在跟踪，成员报道未删除）",
+            };
+            const stateText =
+              EVENT_STATE_TEXT[String(detail.event.state)] || String(detail.event.state);
             eventContext = `\n【事件库上下文 · ${detail.event.title}】
-- 事件状态：${detail.event.state}；文章 ${detail.event.articleCount} 篇；独立来源 ${detail.event.independentSourceCount} 个；首次出现 ${detail.event.firstSeenAt}
+- 事件状态：${stateText}；文章 ${detail.event.articleCount} 篇；独立来源 ${detail.event.independentSourceCount} 个；首次出现 ${detail.event.firstSeenAt}
 - 已登记主张与证据（只可引用，不得改写来源）：
 ${claims
   .map(

@@ -37,9 +37,10 @@ interface ButterflyRoundtablePanelProps {
 }
 
 function EvidenceBadge({ status, label }: { status: string; label: string }) {
-  const className = status === 'corroborated'
+  // status 取自共享证据轴（verified / corroborated / single-source），配色与首页字母档同族
+  const className = status === 'verified'
     ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-    : status === 'official-single'
+    : status === 'corroborated'
       ? 'border-sky-300 bg-sky-50 text-sky-800'
       : 'border-amber-300 bg-amber-50 text-amber-900';
   return (

@@ -15,7 +15,8 @@ import {
 import type { EventOutcomeRecord, EventOutcomeVerdict, FollowedEvent, NewsArticle, PredictionContract } from '../../types';
 import { buildCalibrationReport } from '../../utils/calibrationReport';
 import { buildEventBundles } from '../../utils/decisionWorkflow';
-import { buildEvidenceGrade, type EvidenceGrade } from '../../utils/eventCase';
+import { buildCaseEvidence } from '../../utils/eventCase';
+import { EVIDENCE_TIER_LABEL, tierFromLegacyGrade, type EvidenceTier } from '../../shared/judgmentVocabulary';
 import {
   CALIBER_EFFECTIVE_AT,
   CALIBER_VERSION,
@@ -70,16 +71,11 @@ const STATUS_CLS: Record<HypothesisStatus, string> = {
   untracked: 'border-stone-300 bg-stone-100 text-stone-600',
 };
 
-const GRADE_CLS: Record<EvidenceGrade['grade'], string> = {
-  strong: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-  medium: 'border-amber-200 bg-amber-50 text-amber-900',
-  weak: 'border-stone-300 bg-stone-100 text-stone-600',
-};
-
-const GRADE_LABEL: Record<EvidenceGrade['grade'], string> = {
-  strong: '证据强',
-  medium: '证据中',
-  weak: '证据弱',
+/** 证据档位一律取共享证据轴（judgmentVocabulary），这里只配色，不另写中文。 */
+const TIER_CLS: Record<EvidenceTier, string> = {
+  verified: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+  corroborated: 'border-amber-200 bg-amber-50 text-amber-900',
+  'single-source': 'border-stone-300 bg-stone-100 text-stone-600',
 };
 
 const VERDICT_LABEL: Record<EventOutcomeVerdict, string> = {
@@ -219,8 +215,8 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
             verdict: group.consensus as EventOutcomeVerdict,
             labeledAt: latest?.createdAt || new Date().toISOString(),
             observedAt: String(group.reviews[0]?.createdAt || '').slice(0, 10),
-            grade: group.grade as EventOutcomeRecord['grade'],
-            sourceCount: snapshot?.sourceCount ?? 0,
+            tier: group.grade as EvidenceTier, // 上方 filter 已保证存在，不兜底：没快照就不该编档位
+            sourceCount: snapshot?.independentSources ?? 0,
             contradictionCount: snapshot?.contradictionCount ?? 0,
             snapshotTiming: snapshot ? 'follow' : group.snapshotTiming || 'label',
             caliberVersion: group.caliberVersion || CALIBER_VERSION,
@@ -246,20 +242,12 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
         .filter((follow) => groupByEvent.get(follow.eventId)?.status !== 'agreed')
         .map((follow) => {
           const bundle = bundlesById.get(follow.eventId);
-          const grade: EvidenceGrade | null =
-            follow.evidenceSnapshot
-              ? {
-                  grade: follow.evidenceSnapshot.grade,
-                  label: '',
-                  sourceCount: follow.evidenceSnapshot.sourceCount,
-                  officialCount: 0,
-                  contradictionCount: follow.evidenceSnapshot.contradictionCount,
-                  reasons: [],
-                  upgrade: '',
-                }
-              : bundle
-                ? buildEvidenceGrade(bundle)
-                : null;
+          const snapshot = follow.evidenceSnapshot;
+          // 旧快照（口径 v1）可能只存了 strong/medium/weak：按共享轴归一，归一不了才退回现算。
+          const grade: { tier: EvidenceTier } | null =
+            (snapshot && { tier: snapshot.tier ?? tierFromLegacyGrade(snapshot.grade) }) ||
+            (bundle && { tier: buildCaseEvidence(bundle).tier }) ||
+            null;
           return { follow, grade, group: groupByEvent.get(follow.eventId) };
         })
         .sort((left, right) => (left.follow.followedAt < right.follow.followedAt ? 1 : -1))
@@ -316,7 +304,7 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
     [shadowItems]
   );
 
-  const submitReview = async (follow: FollowedEvent, grade: EvidenceGrade) => {
+  const submitReview = async (follow: FollowedEvent, grade: { tier: EvidenceTier }) => {
     const reviewer = reviewerName.trim();
     if (reviewer.length < 2) {
       setNotice('先填复核人姓名（至少 2 个字）：两位复核人要能区分，同一人不能算两次。');
@@ -330,7 +318,7 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
       title: follow.title,
       basis: draftBasis,
       sourceUrl: draftSource,
-      grade: grade.grade,
+      grade: grade.tier,
       snapshotTiming: follow.evidenceSnapshot ? 'follow' : 'label',
       caliberVersion: CALIBER_VERSION,
     });
@@ -583,8 +571,8 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
           <div key={follow.eventId} className="mt-2 rounded-xl border border-stone-200 bg-white px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {grade && (
-                <span className={`rounded border px-1.5 py-0.5 text-[9px] font-serif font-bold ${GRADE_CLS[grade.grade]}`}>
-                  {GRADE_LABEL[grade.grade]}
+                <span className={`rounded border px-1.5 py-0.5 text-[9px] font-serif font-bold ${TIER_CLS[grade.tier]}`}>
+                  {EVIDENCE_TIER_LABEL[grade.tier]}
                 </span>
               )}
               {!follow.evidenceSnapshot && grade && (
@@ -705,7 +693,7 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
               </thead>
               <tbody>
                 {stats.map((row) => (
-                  <tr key={row.grade} className="border-b border-stone-100 last:border-0">
+                  <tr key={row.tier} className="border-b border-stone-100 last:border-0">
                     <td className="px-3 py-2 font-serif font-bold text-stone-900">{row.label}</td>
                     <td className="px-3 py-2 text-stone-700">{row.determinate}</td>
                     <td className="px-3 py-2 font-mono text-stone-700">
@@ -754,7 +742,7 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
               {adjudicatedGroups.map((group) => (
                 <li key={group.eventId} className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <span className="shrink-0 rounded border border-stone-300 px-1 py-px text-[9px] text-stone-600">
-                    {group.grade ? GRADE_LABEL[group.grade] : '—'} · {group.consensus ? VERDICT_LABEL[group.consensus] : '—'}
+                    {group.grade ? EVIDENCE_TIER_LABEL[group.grade] : '—'} · {group.consensus ? VERDICT_LABEL[group.consensus] : '—'}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-stone-800">{group.title}</span>
                   <span className="shrink-0 text-[9px] text-stone-400">
@@ -775,7 +763,7 @@ export const MethodologyView: React.FC<MethodologyViewProps> = ({
               {eventOutcomes.map((item) => (
                 <li key={item.eventId} className="flex items-center gap-1.5 text-[11px]">
                   <span className="shrink-0 rounded border border-stone-300 px-1 py-px text-[9px] text-stone-600">
-                    {GRADE_LABEL[item.grade]} · {VERDICT_LABEL[item.verdict]}
+                    {EVIDENCE_TIER_LABEL[item.tier]} · {VERDICT_LABEL[item.verdict]}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-stone-800">{item.title}</span>
                   <span className="shrink-0 font-mono text-[9px] text-stone-400">

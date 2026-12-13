@@ -85,6 +85,8 @@ scripts/fixtures/rss.xml      功能测试用本地 RSS 样例源
 - `FUNCTION_SCIENTIFIC_REVIEW.md` — 逐功能科学性、算法依据、逻辑关系和不可外推边界（含 2025-2026 补充研究）
 - `SCIENCE_EVALUATION_PROTOCOL.md` — 评测协议：按发布时间切分、双人标注、Brier/ECE、Krippendorff α
 - `DESIGN_ARCHITECTURE.md` / `ARCHITECTURE_RELATIONS.md` — 程序设计、数据架构与功能连接关系（已按 V2 同步）
+- `docs/usage-path.zh.md` — 按架构与数据流向的使用顺序：主路径三步、情报中心支线、管理员路径，以及逐功能「当前是否真有数据」实测表
+- `docs/system-framework.zh.md` — 系统框架：实测七层骨架与依赖矩阵（112k 行 / 51 张表 / 123 端点）、六个能力、五条闭环状态、每个概念的唯一真源清单
 - `EVALUATION.md` — 功能实现评测与提升空间
 - `scripts/start-server.sh` — 脱离会话的后台启动/停止脚本
 - `scripts/com.news.jianwei.server.plist` — macOS launchd 常驻模板（开机自启/崩溃自动拉起，安装命令见文件注释）

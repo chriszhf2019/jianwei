@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { tierFromLegacyGrade, type EvidenceTier } from "../../shared/judgmentVocabulary";
 import { openDatabase } from "./connection";
 
 /**
@@ -21,7 +22,7 @@ export interface EventOutcomeReviewInput {
   title?: string;
   basis?: string;
   sourceUrl?: string;
-  grade?: "strong" | "medium" | "weak";
+  grade?: EvidenceTier;
   snapshotTiming?: "follow" | "label";
   caliberVersion?: string;
 }
@@ -43,7 +44,7 @@ export interface EventOutcomeGroup {
   sealed: boolean;
   status: "pending" | "agreed" | "disputed";
   consensus?: EventOutcomeVerdict;
-  grade?: "strong" | "medium" | "weak";
+  grade?: EvidenceTier;
   snapshotTiming?: "follow" | "label";
   caliberVersion?: string;
   reviews: EventOutcomeReviewRow[];
@@ -76,7 +77,8 @@ export function recordEventOutcomeReview(
     title: clampText(input.title, 200),
     basis: clampText(input.basis, 1000),
     sourceUrl: clampText(input.sourceUrl, 2000),
-    grade: ["strong", "medium", "weak"].includes(String(input.grade)) ? input.grade : undefined,
+    // 同上：写入前归一到共享证据轴，v1 口径的 strong/medium/weak 不会被原样存下。
+    grade: tierFromLegacyGrade(input.grade) ?? undefined,
     snapshotTiming: input.snapshotTiming === "follow" || input.snapshotTiming === "label" ? input.snapshotTiming : undefined,
     caliberVersion: clampText(input.caliberVersion, 40),
     createdAt: now,
@@ -186,7 +188,7 @@ export function listEventOutcomeGroups(ownerUserId?: string, includeAll = false)
         sealed,
         status,
         ...(consensus ? { consensus } : {}),
-        grade: (first?.payload?.grade || first?.row?.grade) as EventOutcomeGroup["grade"],
+        grade: tierFromLegacyGrade(String(first?.payload?.grade || first?.row?.grade)) ?? undefined,
         snapshotTiming: (first?.payload?.snapshotTiming || first?.row?.snapshot_timing) as EventOutcomeGroup["snapshotTiming"],
         caliberVersion: String(first?.payload?.caliberVersion || first?.row?.caliber_version || ""),
         reviews: valid.map((item) => {

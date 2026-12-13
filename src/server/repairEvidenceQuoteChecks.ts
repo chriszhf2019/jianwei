@@ -29,6 +29,10 @@ export function repairEvidenceQuoteChecks(): void {
       persistSourceCheck(sourceCheckKey(article.sourceUrl, quote), {
         status: match.status,
         requestedUrl: article.sourceUrl,
+        // 带上 quote：指纹索引按「URL + 引文」下发，payload 里没有引文的重算结果用不上
+        quote,
+        verifiedAt: new Date().toISOString(),
+        checkedBy: "snapshot_repair",
         quoteFound: match.quoteFound,
         matchedContext: context?.context,
         matchedOffset: context?.offset,

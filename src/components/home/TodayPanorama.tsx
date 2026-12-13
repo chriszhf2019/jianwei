@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { Compass, Hash, Link2, ListOrdered, Target } from 'lucide-react';
 import type { EventBundle } from '../../utils/decisionWorkflow';
-import { GRADE_META, eventEvidenceGrade } from '../../utils/evidenceGrade';
+import { eventEvidenceGrade } from '../../utils/evidenceGrade';
+import { EvidenceChip, evidenceGapHint } from '../common/EvidenceChip';
 import { locatePlace } from '../../utils/worldGeo';
 import {
   domainDistribution,
@@ -138,7 +139,7 @@ export const TodayPanorama: React.FC<TodayPanoramaProps> = ({ bundles, history, 
         <div className="px-4 py-3 sm:px-5 lg:col-span-5">
           <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-stone-500">
             <ListOrdered className="w-3.5 h-3.5" /> 前五件事
-            <span className="font-normal text-stone-400">按独立来源与今日变化排序</span>
+            <span className="font-normal text-stone-400">先按证据档位，再按今日变化</span>
           </div>
           <ol className="mt-2 space-y-1.5">
             {top.map((bundle, index) => {
@@ -163,13 +164,12 @@ export const TodayPanorama: React.FC<TodayPanoramaProps> = ({ bundles, history, 
                         <span>{event.independentSourceCount} 源</span>
                         <span>·</span>
                         <span>{dateLabel(event.firstSeenAt)}</span>
-                        <span
-                          className="rounded px-1 font-bold"
-                          style={{ background: `${GRADE_META[grade.grade].color}22`, color: GRADE_META[grade.grade].color }}
-                          title={`证据分级 ${grade.grade}：${GRADE_META[grade.grade].label}`}
-                        >
-                          证 {grade.grade}
-                        </span>
+                        <EvidenceChip assessment={grade} showLetter />
+                        {evidenceGapHint(grade) && (
+                          <span className="text-stone-400 group-hover:text-stone-600">
+                            {evidenceGapHint(grade)}
+                          </span>
+                        )}
                       </span>
                     </span>
                   </button>

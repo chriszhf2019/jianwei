@@ -408,9 +408,14 @@ export const METHOD_REGISTRY: Record<string, MethodSpec> = {
     id: 'evidence_profile',
     label: '证据画像',
     assertionType: 'derived_metric',
-    method: '综合来源核验 + 独立来源数 + 媒体档案，归为 corroborated/official-single/single-source/unverified',
+    method: '按共享证据轴定档：引文逐字命中 > ≥2 个独立来源 > 单源（与首页 A/B/C/D 同一判据，见 utils/evidenceGrade）',
     basis: '多源印证原则',
-    limitations: ['只验证引句是否逐字出现，不验证整篇报道为真', '独立来源仍可能基于同一错误原始消息'],
+    limitations: [
+      '媒体档案档位只作信源说明，不参与证据定档',
+      '只验证引句是否逐字出现，不验证整篇报道为真',
+      '独立来源仍可能基于同一错误原始消息',
+      '实测语料 815 条证据全是转述、0 条逐字命中，因此当前只会输出后两档',
+    ],
     calibrated: false,
   },
 };

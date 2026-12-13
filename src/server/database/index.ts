@@ -1,10 +1,11 @@
-export { DB_FILE, openDatabase, databaseFile, articleSearchEnabled } from "./connection";
+export { openDatabase, databaseFile, articleSearchEnabled } from "./connection";
 export * from "./articles";
 export * from "./sourceChecks";
 export * from "./sources";
 export * from "./events";
 export * from "./claimConflicts";
 export * from "./evidenceVerification";
+export * from "./verifiedQuotes";
 export * from "./corpusQuality";
 export * from "./schemaLedger";
 export * from "./predictions";
@@ -23,3 +24,4 @@ export * from "./analyses";
 export * from "./wechat";
 export * from "./settingsStore";
 export * from "./batchRunMetrics";
+export * from "./corpusFence";

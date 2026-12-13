@@ -4,6 +4,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import { extractMainText } from "../utils/sanitizeHtmlForAI";
+import { decodeHtmlEntities, normalizeQuoteForMatch } from "../shared/quoteMatch";
 
 const REQUEST_TIMEOUT_MS = Number(process.env.SOURCE_FETCH_TIMEOUT_MS || 12_000);
 /** DNS 解析单独限时：2026-11-28 凌晨出现过 dns.lookup 永不返回，整个抓取 Promise 挂死。 */
@@ -114,25 +115,13 @@ export function isPublicAddress(address: string): boolean {
   return true;
 }
 
-function decodeHtmlEntities(input: string): string {
-  const named: Record<string, string> = {
-    amp: "&",
-    lt: "<",
-    gt: ">",
-    quot: '"',
-    apos: "'",
-    nbsp: " ",
-  };
-  return input
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&([a-z]+);/gi, (all, name) => named[String(name).toLowerCase()] ?? all);
-}
-
+/**
+ * 归一化规则的唯一定义已下沉到 src/shared/quoteMatch.ts：
+ * 网页端与小程序端要按同一口径判断"这条引文算不算逐字命中"，
+ * 这里只做转发，避免两份规则漂移。
+ */
 export function normalizeComparable(input: string): string {
-  return decodeHtmlEntities(String(input || ""))
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
+  return normalizeQuoteForMatch(input);
 }
 
 export function sourceCheckKey(rawUrl: string, quote = ""): string {

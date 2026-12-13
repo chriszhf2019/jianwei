@@ -1,8 +1,8 @@
 import fs from "node:fs";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 
 export function loadSourceCheck(checkKey: string, maxAgeMs: number): any | null {
-  if (!fs.existsSync(DB_FILE)) return null;
+  if (!fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const row = db.prepare(
@@ -48,7 +48,7 @@ export function persistSourceCheck(checkKey: string, result: any): void {
 }
 
 export function loadSourcePageText(checkKey: string): string | null {
-  if (!fs.existsSync(DB_FILE)) return null;
+  if (!fs.existsSync(databaseFile())) return null;
   const db = openDatabase();
   try {
     const row = db.prepare("SELECT page_text FROM source_checks WHERE check_key = ?").get(checkKey) as
@@ -61,7 +61,7 @@ export function loadSourcePageText(checkKey: string): string | null {
 }
 
 export function clearTransientSourceChecks(): number {
-  if (!fs.existsSync(DB_FILE)) return 0;
+  if (!fs.existsSync(databaseFile())) return 0;
   const db = openDatabase();
   try {
     const result = db.prepare(
@@ -84,7 +84,7 @@ export interface SourceArchiveEntry {
 
 /** 已保存正文的来源页面。没有正文的失败抓取不进入档案。 */
 export function listSourceArchives(limit = 40): SourceArchiveEntry[] {
-  if (!fs.existsSync(DB_FILE)) return [];
+  if (!fs.existsSync(databaseFile())) return [];
   const db = openDatabase();
   try {
     const rows = db

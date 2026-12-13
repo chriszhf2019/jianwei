@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye } from 'lucide-react';
 import type { EventBundle } from '../../utils/decisionWorkflow';
-import { buildEvidenceGrade } from '../../utils/eventCase';
+import { buildCaseEvidence } from '../../utils/eventCase';
 import { fetchShadowJudgments, submitShadowJudgment } from '../../utils/shadowClient';
 import type { ShadowJudgmentView } from '../../utils/shadowPool';
 
@@ -16,7 +16,7 @@ interface ShadowJudgmentBlockProps {
  */
 export const ShadowJudgmentBlock: React.FC<ShadowJudgmentBlockProps> = ({ bundle }) => {
   const eventId = bundle.event.id;
-  const grade = useMemo(() => buildEvidenceGrade(bundle), [bundle]);
+  const grade = useMemo(() => buildCaseEvidence(bundle), [bundle]);
   const [items, setItems] = useState<ShadowJudgmentView[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [open, setOpen] = useState(false);
@@ -99,7 +99,8 @@ export const ShadowJudgmentBlock: React.FC<ShadowJudgmentBlockProps> = ({ bundle
       ...(kind === 'shadow' ? { probability: value } : {}),
       rationale,
       title: bundle.event.canonicalTitle,
-      grade: grade.grade,
+      // 落盘的是共享证据轴的档位，不是字母档：字母会把 verified 裂成 A/C 两组
+      grade: grade.tier,
     });
     setSubmitting(false);
     if (result.ok) {

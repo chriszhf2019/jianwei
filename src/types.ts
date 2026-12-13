@@ -1,3 +1,5 @@
+import type { EvidenceTier, GradeLetter } from './shared/judgmentVocabulary';
+
 export type PrimaryNavTab = 'changes' | 'home' | 'intelligence' | 'events' | 'topics' | 'region' | 'my_focus' | 'admin' | 'method';
 
 export type WatchlistKind = 'company' | 'theme' | 'region' | 'policy' | 'thesis';
@@ -23,7 +25,14 @@ export interface WatchlistItem {
   updatedAt: string;
 }
 
-export type EventState = 'new' | 'changed' | 'stable' | 'resolved';
+/**
+ * 事件生命周期状态。
+ * `dormant` 是 2026-12-14 补上的一档：派生只吃「最新 N 篇」截断窗口，
+ * 掉出窗口 ≠ 事件消失。以前这种情况直接被 `retire`（`reason: not_in_snapshot`），
+ * 于是线上活跃事件最长只有 5 天（实测最早 first_seen = 2026-12-08，14 天窗口内 8,857 篇 vs 上限 3,000 篇）。
+ * 现在掉出窗口但成员仍在库里的，标 `dormant` 继续留存；只有成员被删或静默超期才退役。
+ */
+export type EventState = 'new' | 'changed' | 'stable' | 'resolved' | 'dormant';
 export type ClaimVerdict = 'supported' | 'contested' | 'unsupported' | 'inference' | 'unknown';
 
 export interface EventDelta {
@@ -51,8 +60,12 @@ export interface EventRecord {
 
 /** 关注事件时的证据状态快照：用于把"当时的证据强度"和"后来的结局"配对，避免事后口径。 */
 export interface EvidenceSnapshot {
-  grade: 'strong' | 'medium' | 'weak';
-  sourceCount: number;
+  /** 证据轴档位（唯一判据：独立来源数 + 逐字引文核验），证实率按它分组。 */
+  tier: EvidenceTier;
+  /** 同一档位的字母别名，纯显示；不要拿它做分组，verified 会裂成 A/C 两组。 */
+  grade: GradeLetter;
+  /** 独立来源数（同集团只算一家），与判据同口径。旧快照存的是来源名去重数，含义略宽。 */
+  independentSources: number;
   contradictionCount: number;
   capturedAt: string;
 }
@@ -732,6 +745,15 @@ export interface NewsArticle {
   sourceUrl?: string;
   /** 文章正文全文（若已通过页面抓取或入库获取） */
   content?: string;
+
+  /** 正文真实字数：列表页只下发前 1200 字（全文走 GET /api/article/:id/body），界面用这个字段判断「有没有正文」而不是看截断后的长度 */
+  contentChars?: number;
+  /**
+   * 服务端已确认「在来源页逐字命中过」的原句（每篇最多 2 条，随列表下发）。
+   * 正文在列表里被截到 1200 字，命中句常落在截断之外，界面靠正文重撞指纹会漏掉档位；
+   * 这个字段把结论本身交给界面，不再依赖能不能拿到全文。
+   */
+  verifiedQuotes?: string[];
   /** 认知生成的内容基准：full_article (基于正文全文) | rss_summary_only (仅根据 RSS 摘要) */
   contentBasis?: 'full_article' | 'rss_summary_only' | string;
   /** 同一事件的真实发布记录；用于识别跨媒体转载而不重复渲染文章。 */
@@ -1083,7 +1105,7 @@ export interface EventOutcomeRecord {
   /** 结局发生的自然日。 */
   observedAt: string;
   /** 登记时所依据的证据强度快照；一旦写入不回改。 */
-  grade: 'strong' | 'medium' | 'weak';
+  tier: EvidenceTier;
   sourceCount: number;
   contradictionCount: number;
   /** follow：关注事件时就记下了；label：登记结局时才有快照（有事后偏差风险，分析时单列）。 */

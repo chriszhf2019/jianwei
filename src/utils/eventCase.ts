@@ -2,6 +2,7 @@ import type { NewsArticle } from '../types';
 import type { EventBundle } from './decisionWorkflow';
 import { articleSortTime } from './articleTime';
 import { headlineSimilarity } from './evidenceProfile';
+import { eventEvidenceGrade, type EvidenceAssessment } from './evidenceGrade';
 
 /**
  * 事实口径常量（口径 v1）。页面、方法页与导出快照都从这里取值，
@@ -147,21 +148,34 @@ export function buildFactLedger(bundle: EventBundle, maxFacts = 10): FactEntry[]
 
 export type CaseStage = 'reversal' | 'active' | 'stalled';
 
-export interface EvidenceGrade {
-  grade: 'strong' | 'medium' | 'weak';
-  label: string;
-  sourceCount: number;
+/**
+ * 案卷里的证据陈述。
+ *
+ * 这里**不再有第二套判据**：档位一律来自 `utils/evidenceGrade`（站内唯一引擎），
+ * 本文件只补充案卷需要的可核对清单——几家独立来源、有没有官方/一手文件、几条相反证据，
+ * 以及"差什么才能升级"这句话。
+ *
+ * 原先这里是 `strong/medium/weak` 三档，判据是"来源数 + 官方文件 + 矛盾数"，
+ * 完全不看逐字核验。实测它与首页 A/B/C/D 在 6 组常见证据形态里 5 组互相打脸，
+ * 最难看的一组：3 家独立源 + 官方文件但引文未逐字核对 → 首页说「B 多源未逐字核对」，
+ * 案卷说「强 · 已是本系统最高档」。一手文件仍然重要，但它不是"引文核过没有"，
+ * 所以降级为清单里的一行，不再参与定档。
+ */
+export interface EvidenceInventory {
+  independentSources: number;
+  /** 按来源名去重的原始计数：可能大于独立来源数（同集团只算一家） */
+  rawSourceCount: number;
   officialCount: number;
   contradictionCount: number;
+}
+
+export interface CaseEvidence extends EvidenceAssessment {
+  inventory: EvidenceInventory;
   reasons: string[];
   upgrade: string;
 }
 
-/**
- * 证据强度：不猜"可信度百分比"，只按可核对的三件事分级 ——
- * 独立来源数、官方/一手文件数、相反证据数，并写明差什么才能升级。
- */
-export function buildEvidenceGrade(bundle: EventBundle): EvidenceGrade {
+export function buildEvidenceInventory(bundle: EventBundle): EvidenceInventory {
   const sources = new Set(
     bundle.articles.map((article) => article.sourceName).filter((name): name is string => Boolean(name))
   );
@@ -173,41 +187,28 @@ export function buildEvidenceGrade(bundle: EventBundle): EvidenceGrade {
   const officialNames = new Set(official.map((item) => item.sourceName));
   const contradictionCount =
     bundle.evidence.filter((item) => item.relation === 'contradicts').length ||
-    bundle.event.delta.contradictions.length;
-
-  const grade: EvidenceGrade['grade'] =
-    sources.size >= 3 && officialNames.size >= 1 && contradictionCount === 0
-      ? 'strong'
-      : sources.size >= 2 && contradictionCount <= 1
-        ? 'medium'
-        : 'weak';
-
-  let upgrade: string;
-  if (grade === 'strong') {
-    upgrade = '已是本系统最高档：多源、有官方或一手文件、无相反证据。';
-  } else if (officialNames.size === 0) {
-    upgrade = '升级条件：拿到官方声明或一手文件。';
-  } else if (sources.size < 2) {
-    upgrade = '升级条件：找到第二个独立来源。';
-  } else if (contradictionCount > 1) {
-    upgrade = '升级条件：相反证据被解释清楚或被撤回。';
-  } else {
-    upgrade = '升级条件：再有一个独立来源交叉验证。';
-  }
-
+    (Array.isArray(bundle.event.delta?.contradictions) ? bundle.event.delta.contradictions.length : 0);
   return {
-    grade,
-    label: grade === 'strong' ? '强' : grade === 'medium' ? '中' : '弱',
-    sourceCount: sources.size,
+    independentSources: Number(bundle.event.independentSourceCount) || 0,
+    rawSourceCount: sources.size,
     officialCount: officialNames.size,
     contradictionCount,
-    reasons: [
-      `${sources.size} 个独立来源`,
-      officialNames.size > 0 ? `${officialNames.size} 个官方/一手来源` : '无官方/一手文件',
-      `${contradictionCount} 条相反证据`,
-    ],
-    upgrade,
   };
+}
+
+export function buildCaseEvidence(bundle: EventBundle): CaseEvidence {
+  const assessment = eventEvidenceGrade(bundle);
+  const inventory = buildEvidenceInventory(bundle);
+  const reasons = [
+    `${inventory.independentSources} 个独立来源`,
+    inventory.officialCount > 0 ? `${inventory.officialCount} 个官方/一手文件` : '无官方/一手文件',
+    `${inventory.contradictionCount} 条相反证据`,
+    assessment.quoteVerified > 0 ? `${assessment.quoteVerified} 条引文逐字命中` : '引文未逐字核对',
+  ];
+  const upgrade = assessment.gap
+    ? `${assessment.gap.action}：${assessment.gap.missing}`
+    : '证据轴已到顶：引文逐字命中原文。';
+  return { ...assessment, inventory, reasons, upgrade };
 }
 
 export interface CaseOverview {

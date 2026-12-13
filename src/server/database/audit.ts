@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { NO_PERSIST } from "../settings";
-import { DB_FILE, openDatabase } from "./connection";
+import { databaseFile, openDatabase } from "./connection";
 
 function auditEventHash(event: {
   at: string;
@@ -90,7 +90,7 @@ export function listAuditEvents(limit = 200): {
   events: Array<Record<string, any>>;
   chain: { valid: boolean; checked: number; brokenAt: number | null };
 } {
-  if (!fs.existsSync(DB_FILE)) return { events: [], chain: { valid: true, checked: 0, brokenAt: null } };
+  if (!fs.existsSync(databaseFile())) return { events: [], chain: { valid: true, checked: 0, brokenAt: null } };
   const db = openDatabase();
   try {
     const rows = db.prepare(`

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { CURATED_ARTICLES } from "../data/newsData";
 import { canonicalFeedUrl, matchCorpusArticleByUrl, normalizedTitleKey, type RawFeedItem } from "./feeds";
 import { feedUrls, NO_PERSIST } from "./settings";
+import { applyEvidenceGate } from "./evidenceGate";
 import { zhFullDate, isoToday, nowHHmm } from "./date";
 import { parseArticleDate } from "../utils/articleTime";
 import { sourceGroupKey } from "../utils/sourceGrouping";
@@ -20,6 +21,8 @@ import {
   loadArticlesFromDatabase,
   persistArticlesToDatabase,
 } from "./database";
+import { claimCorpusFence, readCorpusFence } from "./database/corpusFence";
+import type { CorpusStaleness } from "../shared/corpusFence";
 import { isDemoDataEnabled } from "./demoData";
 
 const CORPUS_FILE = path.join(process.cwd(), "data", "corpus.json");
@@ -31,6 +34,19 @@ export const ALLOW_DEMO_DATA = isDemoDataEnabled();
 export const LEGACY_DEMO_IDS = new Set(
   (CURATED_ARTICLES as any[]).map((article) => String(article?.id || "")).filter(Boolean)
 );
+
+/**
+ * 本进程已持有的语料修订号，初值来自库里的闸门；-1 保留给「未与库同步」。
+ * 必须在 loadCorpus() 首次调用之前声明——模块初始化时 `serverCorpus = loadCorpus()`
+ * 会走到这里，写成后置的 let 会踩暂时性死区。
+ */
+let corpusRevision = 0;
+let corpusStaleness: CorpusStaleness | null = null;
+
+function writerTag(): string {
+  const label = String(process.env.JIANWEI_PROCESS_LABEL || "server").trim() || "server";
+  return `${label}:${process.pid}`;
+}
 
 function getFreshCuratedArticles(): any[] {
   const todayZh = zhFullDate(new Date());
@@ -188,9 +204,42 @@ export function backupDirectory(): string {
   return BACKUP_DIR;
 }
 
-export function persistCorpus(): void {
+/**
+ * 落盘当前内存视图。返回 false 表示闸门拒绝——库里已有别人推进过的修订号，
+ * 此时盖写会把外部修改（清理、迁移、演练）静默回滚，所以宁可不写。
+ */
+export function persistCorpus(): boolean {
+  if (NO_PERSIST) {
+    corpusRevision += 1;
+    return true;
+  }
+  const at = new Date().toISOString();
+  const claimed = claimCorpusFence(corpusRevision, {
+    revision: corpusRevision + 1,
+    writer: writerTag(),
+    at,
+    articles: serverCorpus.length,
+  });
+  if (!claimed.ok && claimed.current) {
+    const remote = claimed.current;
+    corpusStaleness = {
+      localRevision: corpusRevision,
+      remoteRevision: remote.revision,
+      remoteWriter: remote.writer,
+      remoteAt: remote.at,
+      remoteArticles: remote.articles,
+      detectedAt: at,
+      refusedWrites: (corpusStaleness?.refusedWrites || 0) + 1,
+    };
+    console.error(
+      `[corpus] 拒绝落盘：库内语料已被外部推进（本地修订 ${corpusRevision} · 库内 ${remote.revision}，` +
+        `写入方 ${remote.writer} · ${remote.articles} 篇）。界面仍是本进程旧视图，` +
+        `需重启服务或调用 POST /api/admin/corpus/reload 接管库内状态。`
+    );
+    return false;
+  }
   corpusRevision += 1;
-  if (NO_PERSIST) return;
+  corpusStaleness = null;
   try {
     persistArticlesToDatabase(serverCorpus);
     fs.mkdirSync(path.dirname(CORPUS_FILE), { recursive: true });
@@ -200,6 +249,7 @@ export function persistCorpus(): void {
   } catch (e) {
     console.error("failed to persist corpus:", e);
   }
+  return true;
 }
 
 function loadCorpus(): any[] {
@@ -210,6 +260,11 @@ function loadCorpus(): any[] {
   }
   const fromDatabase = loadArticlesFromDatabase();
   if (fromDatabase !== null) {
+    // 与库内闸门对齐：本进程从这一刻起拥有「当前修订号」，后续落盘要靠它证明
+    // 自己没有盖写外部修改。没有闸门行时从 0 开始，首写建立基线。
+    const fence = readCorpusFence();
+    corpusRevision = fence?.revision ?? 0;
+    corpusStaleness = null;
     let cleaned = withoutLegacyDemo(fromDatabase);
     if (ALLOW_DEMO_DATA) {
       const dbMap = new Map<string, any>(cleaned.map((art) => [String(art?.id || ""), art]));
@@ -301,16 +356,21 @@ function withCanonicalRelationTags(items: any[]): { items: any[]; changed: numbe
 
 export let serverCorpus: any[] = loadCorpus();
 export let lastIngest: any = null;
-let corpusRevision = 0;
 
 export function getCorpusRevision(): number {
   return corpusRevision;
 }
 
+/** 非 null 表示本进程的视图已落后于库，且落盘正在被闸门拒绝。 */
+export function getCorpusStaleness(): CorpusStaleness | null {
+  return corpusStaleness;
+}
+
 /** Rebuild the in-memory corpus after source/sector settings change. */
 export function reloadCorpusFromSettings(): number {
+  // 重新加载会顺带把修订号与库内闸门对齐，因此这里不再自增：
+  // 自增会让本进程误以为自己拥有下一个修订号，从而绕过闸门。
   serverCorpus = loadCorpus();
-  corpusRevision += 1;
   return serverCorpus.length;
 }
 
@@ -565,6 +625,25 @@ export function backfillArticleContent(input: {
   if (existing.length >= text.length) return { matched: true, articleId: article.id };
 
   article.content = text.slice(0, CONTENT_BACKFILL_CAP);
+  // 第三个正文写入点（核验中继与 /api/source/* 回灌）。同一条闸门，
+  // 这里没有完整的抓取结果对象，就用已经拿到的页面文本构造一个：
+  // 命中即留证升档，未命中不改状态（verificationFor 会因缺段落文本判为 blocked，
+  // 而闸门只对 quote_verified 动手，所以不会误写）。
+  try {
+    applyEvidenceGate(
+      article,
+      {
+        status: "reachable_unverified",
+        requestedUrl: input.requestedUrl,
+        finalUrl: input.finalUrl,
+        pageText: text,
+        fetchedAt: new Date().toISOString(),
+      },
+      { checkedBy: "content_backfill" }
+    );
+  } catch (error) {
+    console.error("[gate] 正文回灌后的引文对齐失败：", error);
+  }
   persistCorpus();
   return { matched: true, articleId: article.id };
 }

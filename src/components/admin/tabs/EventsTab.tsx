@@ -18,6 +18,8 @@ interface EventRow {
 interface EventStats {
   active: number;
   retired: number;
+  /** 活跃集里「暂无新进展」的个数：仍在跟踪，只是掉出派生截断窗口或已静默 */
+  dormant: number;
   members: number;
   lastPersistAt: string | null;
   multiArticle: number;
@@ -372,10 +374,15 @@ export function EventsTab() {
 
       {data && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          <StatCard label="活跃事件" value={data.stats.active} />
+          <StatCard
+            label="活跃事件"
+            value={data.stats.active}
+            // 活跃 = 仍在跟踪，不等于"最近有报道"：掉出派生截断窗口的只标静默，不再判消失
+            hint={`其中 ${data.stats.dormant} 个暂无新进展`}
+          />
           <StatCard label="多篇事件" value={data.stats.multiArticle} hint="≥2 篇文章" />
           <StatCard label="事件成员关系" value={data.stats.members} />
-          <StatCard label="已退役" value={data.stats.retired} hint="重建后不在快照中" />
+          <StatCard label="已退役" value={data.stats.retired} hint="成员已删或静默超 45 天" />
           <StatCard label="主张" value={data.claimStats?.claims ?? 0} hint="active claims" />
           <StatCard label="证据" value={data.claimStats?.evidence ?? 0} hint="含原文引文" />
           <StatCard

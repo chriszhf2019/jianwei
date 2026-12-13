@@ -5,6 +5,7 @@ import { serverCorpus, persistCorpus, findCorpusArticle, backfillArticleContent 
 import { djb2 } from "./cache";
 import { zhFullDate, isoToday, nowHHmm } from "./date";
 import { inspectSource, inspectSourceDeduplicated } from "./sourceVerification";
+import { applyEvidenceGate } from "./evidenceGate";
 import { recordAuditEvent } from "./database";
 import type { CausalFact, CausalGraph } from "../types";
 import { formatRoleEntityHints } from "../utils/roleEntities";
@@ -1229,6 +1230,18 @@ async function runSingleSkill(
         contentBasis = "full_article";
         if (target && !target.content) {
           target.content = inspected.pageText.slice(0, 50000);
+          // 入库闸门：这里是很多文章第一次拿到正文的地方，
+          // 当场把摘要/标题引文与页面文本逐字对齐，别让它默认停在 paraphrase。
+          try {
+            const gated = applyEvidenceGate(target, inspected, { checkedBy: "ingest" });
+            if (gated.outcome.aligned.length) {
+              console.log(
+                `[gate] ${opts.skillKey} 触发入库对齐：${gated.outcome.aligned.length} 条命中，升档 ${gated.rowsUpdated} 行证据。`
+              );
+            }
+          } catch (error) {
+            console.error("[gate] 技能抓取后的引文对齐失败：", error);
+          }
           persistCorpus();
         }
       }

@@ -39,6 +39,25 @@ export function selectRecentArticles(
     .slice(0, Math.max(1, maxArticles));
 }
 
+/**
+ * 窗口内到底有多少篇文章（不截断）。
+ * 与 `selectRecentArticles` 配套用：两者之差就是本轮被上限截掉的数量，
+ * 落库统计靠它把"没看到"和"没有新进展"分开说，不再让截断伪装成事件消失。
+ */
+export function countArticlesWithin(
+  articles: NewsArticle[],
+  withinDays: number,
+  nowMs: number,
+): number {
+  const cutoff = nowMs - withinDays * 24 * 60 * 60 * 1000;
+  let count = 0;
+  for (const article of articles) {
+    const time = articleSortTime(article);
+    if (time > 0 && time >= cutoff) count += 1;
+  }
+  return count;
+}
+
 // —— 人工合并 / 拆分（3.0 P2-2）——
 
 import type { EventRecord } from '../types';

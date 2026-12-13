@@ -1,5 +1,6 @@
 import type { EvidenceRecord } from '../types';
 import type { EventBundle } from './decisionWorkflow';
+import { countVerbatimQuotes } from '../shared/judgmentVocabulary';
 
 export type TimelineStage = 'first' | 'followup' | 'multisource' | 'verified' | 'correction';
 
@@ -64,7 +65,7 @@ export function buildEvidenceTimeline(bundle: EventBundle): TimelineNode[] {
   let multisourceMarked = false;
   const nodes: TimelineNode[] = articles.map(({ article, time }, index) => {
     const evidence = evidenceByArticle.get(article.id) || [];
-    const verifiedCount = evidence.filter((entry) => entry.verification === 'quote_verified').length;
+    const verifiedCount = countVerbatimQuotes(evidence);
     const contradictCount = evidence.filter((entry) => entry.relation === 'contradicts').length;
     const sourceName = article.sourceName || '未标注来源';
     seenSources.add(sourceName);
